@@ -1,0 +1,132 @@
+
+"use client";
+
+export default function Home() {
+  const menus = [
+    {
+      icon: "🏌️",
+      title: "เริ่มออกรอบ",
+      desc: "สร้างรอบและจดคะแนน",
+      path: "/start-round",
+    },
+    {
+      icon: "👥",
+      title: "ก๊วนของฉัน",
+      desc: "เข้าร่วมก๊วนกับเพื่อน",
+      path: "/group",
+    },
+    {
+      icon: "🏆",
+      title: "Ranking",
+      desc: "ดูอันดับนักกอล์ฟ",
+      path: null,
+    },
+    {
+      icon: "👤",
+      title: "โปรไฟล์",
+      desc: "ข้อมูลและ Handicap",
+      path: "/profile",
+    },
+  ];
+
+  function goToPage(path: string | null) {
+    if (path) {
+      window.location.href = path;
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
+      <div className="mx-auto max-w-2xl space-y-5">
+        <header className="rounded-3xl bg-[#244b35] p-6 text-white shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm text-green-200">WELCOME TO</p>
+              <h1 className="text-2xl font-bold">⛳ กอล์ฟๆ แก๊กๆ</h1>
+              <p className="mt-1 text-sm text-green-100">
+                ตีกอล์ฟให้สนุก จดคะแนนให้แก๊ก!
+              </p>
+            </div>
+
+            <div className="shrink-0 rounded-full bg-white/15 px-4 py-2 text-sm">
+              Golfer
+            </div>
+          </div>
+        </header>
+
+        <section className="rounded-3xl bg-white p-6 shadow-sm">
+          <p className="text-sm text-gray-500">HELLO, GOLFER 👋</p>
+
+          <h2 className="mt-2 text-2xl font-bold">
+            พร้อมออกรอบหรือยัง?
+          </h2>
+
+          <p className="mt-2 text-gray-500">
+            เก็บทุกสกอร์ ทุกความทรงจำ ไปกับเพื่อนๆ ในก๊วน
+          </p>
+
+          <button
+            onClick={() => goToPage(null)}
+            disabled
+            className="mt-6 cursor-not-allowed rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white opacity-60"
+          >
+            + สร้างรอบกอล์ฟ (เร็วๆ นี้)
+          </button>
+        </section>
+
+        <section>
+          <h2 className="mb-4 text-xl font-bold">เมนูหลัก</h2>
+
+          <div className="grid grid-cols-2 gap-4">
+            {menus.map((menu) => (
+              <button
+                key={menu.title}
+                type="button"
+                onClick={() => goToPage(menu.path)}
+                disabled={!menu.path}
+                className={`rounded-3xl border border-green-100 bg-white p-5 text-left shadow-sm transition ${
+                  menu.path
+                    ? "hover:-translate-y-1 hover:shadow-md"
+                    : "cursor-not-allowed opacity-60"
+                }`}
+              >
+                <div className="text-3xl">{menu.icon}</div>
+
+                <h3 className="mt-3 font-bold">{menu.title}</h3>
+
+                <p className="mt-1 text-sm text-gray-500">
+                  {menu.desc}
+                </p>
+
+                {menu.path && (
+                  <p className="mt-3 text-xs font-semibold text-[#2f7048]">
+                    แตะเพื่อเข้าใช้งาน →
+                  </p>
+                )}
+
+                {!menu.path && (
+                  <p className="mt-3 text-xs text-gray-400">
+                    เร็วๆ นี้
+                  </p>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-3xl bg-[#e5efdf] p-6">
+          <h3 className="font-bold">⛳ Golf Gaek Gaek</h3>
+
+          <p className="mt-2 text-sm text-[#55745d]">
+            สนุกกับกอล์ฟในแบบของคุณ
+            จดคะแนน แชร์ความสนุก และแข่งขันกับเพื่อนๆ
+          </p>
+        </section>
+
+        <footer className="py-4 text-center text-xs text-gray-400">
+          © 2026 Golf Gaek Gaek
+        </footer>
+      </div>
+    </main>
+  );
+}
