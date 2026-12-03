@@ -16,6 +16,8 @@ type GroupMember = {
   user_id: string;
   member_id: string;
   member_name: string;
+  nickname?: string | null;
+  full_name?: string | null;
   role: "owner" | "member";
   joined_at: string;
 };
@@ -136,7 +138,36 @@ export default function GroupDetailClient({
       if (memberError) {
         setMessage("โหลดรายชื่อสมาชิกไม่สำเร็จ: " + memberError.message);
       } else {
-        setMembers((memberData || []) as GroupMember[]);
+       const { data: nameData, error: nameError } =
+  await supabase.rpc("get_group_player_names", {
+    p_group_id: groupId,
+  });
+
+if (nameError) {
+  console.warn("โหลดชื่อเล่นไม่สำเร็จ:", nameError.message);
+}
+
+const nameMap = new Map<
+  string,
+  { nickname: string | null; full_name: string | null }
+>();
+
+for (const item of nameData || []) {
+  nameMap.set(item.user_id, {
+    nickname: item.nickname,
+    full_name: item.full_name,
+  });
+}
+
+setMembers(
+  ((memberData || []) as GroupMember[]).map((member) => ({
+    ...member,
+    nickname: nameMap.get(member.user_id)?.nickname ?? null,
+    full_name:
+      nameMap.get(member.user_id)?.full_name ||
+      member.member_name,
+  }))
+);
       }
 
       const { data: roundData, error: roundError } = await supabase
@@ -881,13 +912,26 @@ export default function GroupDetailClient({
                   className="flex items-center gap-3 rounded-2xl bg-[#f5f7ef] p-4"
                 >
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#dcebdc] text-xl font-bold text-[#2f7048]">
-                    {getInitial(member.member_name)}
+                    {getInitial(
+  member.nickname ||
+  member.full_name ||
+  member.member_name
+)}
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold">
-                      {member.member_name || "ไม่ระบุชื่อ"}
-                    </p>
+                 <p className="truncate font-bold text-[#2f7048]">
+  {member.nickname ||
+    member.full_name ||
+    member.member_name ||
+    "ไม่ระบุชื่อ"}
+</p>
+
+{member.nickname && (
+  <p className="mt-0.5 text-xs text-gray-500">
+    {member.full_name || member.member_name}
+  </p>
+)}
                     <p className="mt-1 text-xs text-gray-500">
                       Member ID: {member.member_id}
                     </p>
@@ -1032,9 +1076,20 @@ export default function GroupDetailClient({
                           onChange={() => togglePlayer(member.user_id)}
                           className="h-4 w-4 rounded accent-[#2f7048]"
                         />
-                        <span className="flex-1 text-sm font-medium">
-                          {member.member_name || "ไม่ระบุชื่อ"}
-                        </span>
+                     <div className="min-w-0 flex-1">
+  <p className="text-sm font-bold text-[#2f7048]">
+    {member.nickname ||
+      member.full_name ||
+      member.member_name ||
+      "ไม่ระบุชื่อ"}
+  </p>
+
+  {member.nickname && (
+    <p className="text-xs text-gray-500">
+      {member.full_name || member.member_name}
+    </p>
+  )}
+</div>
                         {member.user_id === currentUserId && (
                           <span className="rounded-full bg-[#e2eddf] px-2 py-0.5 text-[11px] font-semibold text-[#2f7048]">
                             คุณ

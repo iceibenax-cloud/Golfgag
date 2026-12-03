@@ -16,6 +16,14 @@ type Player = {
   id: string;
   user_id?: string | null;
   member_name: string;
+  nickname?: string | null;
+  full_name?: string | null;
+};
+
+type GroupPlayerName = {
+  user_id: string;
+  nickname: string | null;
+  full_name: string | null;
 };
 
 type Hole = {
@@ -59,7 +67,12 @@ export default function ScorecardClient({
   const [canManagePlayers, setCanManagePlayers] = useState(false);
 const [showPlayerManager, setShowPlayerManager] = useState(false);
 const [groupMembers, setGroupMembers] = useState<
-  { user_id: string; member_name: string }[]
+  {
+    user_id: string;
+    member_name: string;
+    nickname?: string | null;
+    full_name?: string | null;
+  }[]
 >([]);
 const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
 const [savingPlayers, setSavingPlayers] = useState(false);
@@ -173,7 +186,32 @@ const [savingPlayers, setSavingPlayers] = useState(false);
         ? allPlayers.filter((p) => p.user_id === userId)
         : allPlayers;
 
-    setPlayers(visiblePlayers);
+    const { data: nameData, error: nameError } =
+  await supabase.rpc("get_group_player_names", {
+    p_group_id: groupId,
+  });
+
+if (nameError) {
+  console.warn("โหลดชื่อเล่นไม่สำเร็จ:", nameError.message);
+}
+
+const nameMap = new Map<string, GroupPlayerName>();
+
+for (const item of (nameData || []) as GroupPlayerName[]) {
+  nameMap.set(item.user_id, item);
+}
+
+setPlayers(
+  visiblePlayers.map((player) => {
+    const info = nameMap.get(player.user_id || "");
+
+    return {
+      ...player,
+      nickname: info?.nickname ?? null,
+      full_name: info?.full_name || player.member_name,
+    };
+  })
+);
 
     const { data: layoutData } = await supabase
       .from("golf_round_layouts")
@@ -374,7 +412,32 @@ async function openPlayerManager() {
     return;
   }
 
-  setGroupMembers(data || []);
+  const { data: nameData, error: nameError } =
+  await supabase.rpc("get_group_player_names", {
+    p_group_id: groupId,
+  });
+
+if (nameError) {
+  console.warn("โหลดชื่อเล่นไม่สำเร็จ:", nameError.message);
+}
+
+const nameMap = new Map<string, GroupPlayerName>();
+
+for (const item of (nameData || []) as GroupPlayerName[]) {
+  nameMap.set(item.user_id, item);
+}
+
+setGroupMembers(
+  (data || []).map((member) => {
+    const info = nameMap.get(member.user_id);
+
+    return {
+      ...member,
+      nickname: info?.nickname ?? null,
+      full_name: info?.full_name || member.member_name,
+    };
+  })
+);
 
   setSelectedPlayerIds(
     players
@@ -421,7 +484,11 @@ async function saveManagedPlayers() {
 
   if (removedPlayers.length > 0) {
     const removedNames = removedPlayers
-      .map((player) => player.member_name)
+.map((player) =>
+  player.nickname
+    ? `${player.nickname} (${player.full_name || player.member_name})`
+    : player.full_name || player.member_name
+)
       .join("\n");
 
     confirmDelete = window.confirm(
@@ -629,7 +696,7 @@ async function saveManagedPlayers() {
           : "";
 
       if (s.completed === 0) {
-        lines.push(`${medal}${player.member_name}: ยังไม่ลงสกอร์`);
+        lines.push(`${medal}${player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}: ยังไม่ลงสกอร์`);
         return;
       }
 
@@ -639,7 +706,7 @@ async function saveManagedPlayers() {
       const splitText = parts.length > 0 ? ` (${parts.join(" / ")})` : "";
 
       lines.push(
-        `${medal}${player.member_name}: ${s.totalStrokes} (${getDifferenceText(s.difference)})${splitText} [${s.completed}/${holes.length} หลุม]`
+        `${medal}${player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}: ${s.totalStrokes} (${getDifferenceText(s.difference)})${splitText} [${s.completed}/${holes.length} หลุม]`
       );
 
       if (s.highlights.length > 0) {
@@ -842,9 +909,18 @@ async function saveManagedPlayers() {
               }`}
             >
               <div className="min-w-0">
-                <p className="font-semibold text-gray-800">
-                  {member.member_name}
-                </p>
+                <p className="font-bold text-green-800">
+  {member.nickname ||
+    member.full_name ||
+    member.member_name ||
+    "ไม่ระบุชื่อ"}
+</p>
+
+{member.nickname && (
+  <p className="text-xs text-gray-500">
+    {member.full_name || member.member_name}
+  </p>
+)}
 
                 <p className="text-xs text-gray-500">
                   {isCurrentPlayer
@@ -1011,7 +1087,7 @@ async function saveManagedPlayers() {
                           return (
                             <tr key={player.id} className="bg-white">
                               <td className="sticky left-0 z-10 bg-white px-2.5 py-2 text-left font-bold text-gray-800">
-                                {player.member_name}
+                                {player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}
                               </td>
                               {seg.holes.map((h) => {
                                 const raw =
@@ -1083,7 +1159,7 @@ async function saveManagedPlayers() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-bold text-green-900">
-                        {player.member_name}
+                        {player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}
                       </p>
 
                       <p className="text-sm font-bold text-green-800">
@@ -1311,7 +1387,7 @@ async function saveManagedPlayers() {
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-gray-800">
-                          {player.member_name}
+                          {player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}
                         </p>
 
                         <p className="text-xs text-gray-400">
