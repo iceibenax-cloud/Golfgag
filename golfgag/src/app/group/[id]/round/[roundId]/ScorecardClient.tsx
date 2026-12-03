@@ -937,15 +937,7 @@ export default function ScorecardClient({
                 </span>
               </div>
 
-              {isOwner && (
-                <button
-                  type="button"
-                  onClick={openParEditor}
-                  className="mt-3 w-full rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800"
-                >
-                  ⚙️ แก้ไข Par ของสนาม
-                </button>
-              )}
+             
 
               <div className="mt-4 grid grid-cols-9 gap-1.5">
                 {holes.map((hole, index) => (
