@@ -56,6 +56,13 @@ export default function ScorecardClient({
   const [showScorecard, setShowScorecard] = useState(false);
 
   const [isOwner, setIsOwner] = useState(false);
+  const [canManagePlayers, setCanManagePlayers] = useState(false);
+const [showPlayerManager, setShowPlayerManager] = useState(false);
+const [groupMembers, setGroupMembers] = useState<
+  { user_id: string; member_name: string }[]
+>([]);
+const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
+const [savingPlayers, setSavingPlayers] = useState(false);
   const [showParEditor, setShowParEditor] = useState(false);
   const [editingPars, setEditingPars] = useState<number[]>([]);
   const [savingPars, setSavingPars] = useState(false);
@@ -124,7 +131,7 @@ export default function ScorecardClient({
     const { data: roundData, error: roundError } = await supabase
       .from("golf_rounds")
       .select(
-        "id, group_id, round_name, course_name, play_date, hole_count, round_type"
+        "id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by"
       )
       .eq("id", roundId)
       .maybeSingle();
@@ -142,6 +149,17 @@ export default function ScorecardClient({
     }
 
     setRound(roundData as RoundData);
+    setCanManagePlayers(
+  Boolean(
+    userId &&
+    roundData.group_id === groupId &&
+    roundData.round_type === "group" &&
+    (
+      groupData?.owner_id === userId ||
+      roundData.created_by === userId
+    )
+  )
+);
 
     const { data: playerData } = await supabase
       .from("golf_round_players")
@@ -340,7 +358,110 @@ export default function ScorecardClient({
 
     setSaving(false);
   }
+async function openPlayerManager() {
+  if (!canManagePlayers) return;
 
+  setMessage("");
+
+  const { data, error } = await supabase
+    .from("golf_group_members")
+    .select("user_id, member_name")
+    .eq("group_id", groupId)
+    .order("member_name", { ascending: true });
+
+  if (error) {
+    setMessage(`โหลดรายชื่อสมาชิกไม่สำเร็จ: ${error.message}`);
+    return;
+  }
+
+  setGroupMembers(data || []);
+
+  setSelectedPlayerIds(
+    players
+      .map((player) => player.user_id)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  setShowPlayerManager(true);
+}
+
+function toggleManagePlayer(userId: string) {
+  setSelectedPlayerIds((current) =>
+    current.includes(userId)
+      ? current.filter((id) => id !== userId)
+      : [...current, userId]
+  );
+}
+async function saveManagedPlayers() {
+  if (!canManagePlayers || savingPlayers) return;
+
+  if (selectedPlayerIds.length === 0) {
+    alert("ต้องมีผู้เล่นอย่างน้อย 1 คน");
+    return;
+  }
+
+  const hasUnsavedScores = Object.keys(scores).some(
+    (key) =>
+      (scores[key] ?? "") !==
+      (savedScoresRef.current[key] ?? "")
+  );
+
+  if (hasUnsavedScores) {
+    alert("กรุณาบันทึกคะแนนก่อนจัดการผู้เล่น");
+    return;
+  }
+
+  const removedPlayers = players.filter(
+    (player) =>
+      !player.user_id ||
+      !selectedPlayerIds.includes(player.user_id)
+  );
+
+  let confirmDelete = false;
+
+  if (removedPlayers.length > 0) {
+    const removedNames = removedPlayers
+      .map((player) => player.member_name)
+      .join("\n");
+
+    confirmDelete = window.confirm(
+      "ยืนยันนำผู้เล่นออกจากรอบนี้?\n\n" +
+      removedNames +
+      "\n\nคะแนนทั้งหมดของผู้เล่นที่ถูกนำออกจะถูกลบด้วย"
+    );
+
+    if (!confirmDelete) return;
+  }
+
+  setSavingPlayers(true);
+  setMessage("");
+
+  try {
+    const { error } = await supabase.rpc(
+      "manage_round_players",
+      {
+        p_round_id: roundId,
+        p_user_ids: selectedPlayerIds,
+        p_confirm_delete: confirmDelete,
+      }
+    );
+
+    if (error) {
+      alert(`จัดการผู้เล่นไม่สำเร็จ: ${error.message}`);
+      return;
+    }
+
+    setShowPlayerManager(false);
+
+    await loadScorecard();
+
+    setMessage("✅ จัดการผู้เล่นเรียบร้อยแล้ว");
+  } catch {
+    alert("เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
+  } finally {
+    setSavingPlayers(false);
+  }
+}
   function openParEditor() {
     setEditingPars(holes.map((hole) => hole.par));
     setShowParEditor(true);
@@ -643,9 +764,22 @@ export default function ScorecardClient({
             📍 {round.course_name}
           </p>
 
-          <p className="text-sm text-gray-500">
-            📅 {round.play_date} · {holes.length} หลุม · {players.length} คน
-          </p>
+<div className="flex flex-wrap items-center justify-between gap-2">
+  <p className="text-sm text-gray-500">
+    📅 {round.play_date} · {holes.length} หลุม · {players.length} คน
+  </p>
+
+  {canManagePlayers && (
+    <button
+      type="button"
+      onClick={openPlayerManager}
+      disabled={saving || refreshing || savingPlayers}
+      className="rounded-lg border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 disabled:opacity-50"
+    >
+      👥 จัดการผู้เล่น
+    </button>
+  )}
+</div>
 
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <button
@@ -665,7 +799,120 @@ export default function ScorecardClient({
             </button>
           </div>
         </section>
+{showPlayerManager && canManagePlayers && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
 
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-lg font-bold text-green-900">
+          👥 จัดการผู้เล่น
+        </h2>
+
+        <button
+          type="button"
+          disabled={savingPlayers}
+          onClick={() => setShowPlayerManager(false)}
+          className="rounded-lg bg-gray-100 px-3 py-1 text-sm text-gray-600"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p className="mb-4 text-xs text-gray-500">
+        เลือกสมาชิกที่ต้องการให้เข้าร่วมรอบนี้
+      </p>
+
+      <div className="max-h-[50vh] space-y-2 overflow-y-auto">
+        {groupMembers.map((member) => {
+          const isSelected = selectedPlayerIds.includes(
+            member.user_id
+          );
+
+          const isCurrentPlayer = players.some(
+            (player) => player.user_id === member.user_id
+          );
+
+          return (
+            <label
+              key={member.user_id}
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 ${
+                isSelected
+                  ? "border-green-300 bg-green-50"
+                  : "border-gray-200 bg-white"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-gray-800">
+                  {member.member_name}
+                </p>
+
+                <p className="text-xs text-gray-500">
+                  {isCurrentPlayer
+                    ? isSelected
+                      ? "ผู้เล่นในรอบปัจจุบัน"
+                      : "จะถูกนำออกจากรอบ"
+                    : isSelected
+                      ? "จะเพิ่มเข้ารอบ"
+                      : "สมาชิกในก๊วน"}
+                </p>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={isSelected}
+                disabled={savingPlayers}
+                onChange={() =>
+                  toggleManagePlayer(member.user_id)
+                }
+                className="h-5 w-5 shrink-0 accent-green-700"
+              />
+            </label>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 rounded-xl bg-green-50 p-3 text-center text-sm font-semibold text-green-800">
+        เลือกทั้งหมด {selectedPlayerIds.length} คน
+      </div>
+
+      {players.some(
+        (player) =>
+          !player.user_id ||
+          !selectedPlayerIds.includes(player.user_id)
+      ) && (
+        <p className="mt-3 text-xs font-semibold text-red-600">
+          ⚠️ คะแนนของผู้เล่นที่ถูกนำออกจะถูกลบด้วย
+        </p>
+      )}
+
+      <div className="mt-4 flex gap-2">
+        <button
+          type="button"
+          disabled={savingPlayers}
+          onClick={() => setShowPlayerManager(false)}
+          className="flex-1 rounded-xl border border-gray-200 px-3 py-3 text-sm font-semibold text-gray-600"
+        >
+          ยกเลิก
+        </button>
+
+        <button
+          type="button"
+          disabled={
+            savingPlayers ||
+            selectedPlayerIds.length === 0
+          }
+          onClick={saveManagedPlayers}
+          className="flex-1 rounded-xl bg-green-700 px-3 py-3 text-sm font-bold text-white disabled:opacity-50"
+        >
+          {savingPlayers
+            ? "กำลังบันทึก..."
+            : "บันทึก"}
+        </button>
+      </div>
+
+    </div>
+  </div>
+)}
         {showScorecard && (
           <section className="rounded-3xl border border-green-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
