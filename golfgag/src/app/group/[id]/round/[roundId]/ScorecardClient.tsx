@@ -9,6 +9,8 @@ type RoundData = {
   course_name: string;
   play_date: string;
   hole_count: number;
+  course_revision: number;
+  golf_course_id: string | null;
   round_type?: "solo" | "group" | null;
 };
 
@@ -63,6 +65,14 @@ export default function ScorecardClient({
   const [showSummary, setShowSummary] = useState(false);
   const [showScorecard, setShowScorecard] = useState(false);
 
+  const [canChangeCourse, setCanChangeCourse] = useState(false);
+  const [courseOptions, setCourseOptions] = useState<LayoutData[]>([]);
+  const [courseSlots, setCourseSlots] = useState<{order:number; layout:LayoutData; start:number}[]>([]);
+  const [showCourseManager, setShowCourseManager] = useState(false);
+  const [courseOrder, setCourseOrder] = useState(0);
+  const [newCourseId, setNewCourseId] = useState("");
+  const [changingCourse, setChangingCourse] = useState(false);
+  const [staleCourse, setStaleCourse] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [canManagePlayers, setCanManagePlayers] = useState(false);
 const [showPlayerManager, setShowPlayerManager] = useState(false);
@@ -144,7 +154,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     const { data: roundData, error: roundError } = await supabase
       .from("golf_rounds")
       .select(
-        "id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by"
+        "id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by, course_revision, golf_course_id"
       )
       .eq("id", roundId)
       .maybeSingle();
@@ -162,6 +172,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     }
 
     setRound(roundData as RoundData);
+    setCanChangeCourse(Boolean(userId && roundData.group_id === groupId && (groupData?.owner_id === userId || roundData.created_by === userId)));
     setCanManagePlayers(
   Boolean(
     userId &&
@@ -228,6 +239,7 @@ setPlayers(
       .order("play_order", { ascending: true });
 
     const generatedHoles: Hole[] = [];
+    const slots: {order:number; layout:LayoutData; start:number}[] = [];
 
     if (layoutData && layoutData.length > 0) {
       let holeNumber = 1;
@@ -240,6 +252,7 @@ setPlayers(
         if (!layout) continue;
 
         const layoutInfo = layout as LayoutData;
+        slots.push({order:item.play_order, layout:layoutInfo, start:holeNumber});
 
         for (let i = 1; i <= layoutInfo.hole_count; i++) {
           generatedHoles.push({
@@ -282,6 +295,15 @@ setPlayers(
         score.strokes === null ? "" : String(score.strokes);
     });
 
+    const {data: check, error: checkError} = await supabase.from("golf_rounds").select("course_revision").eq("id", roundId).single();
+    if (checkError || check?.course_revision !== roundData.course_revision) {
+      setStaleCourse(true);
+      setMessage("ข้อมูล Course เปลี่ยนหรือโหลดไม่ครบ กรุณาโหลดหน้าใหม่");
+      setLoading(false);
+      return;
+    }
+    setCourseSlots(slots);
+    setStaleCourse(false);
     savedScoresRef.current = { ...scoreMap };
     setScores(scoreMap);
     setLoading(false);
@@ -293,13 +315,18 @@ setPlayers(
 
   useEffect(() => {
     const interval = setInterval(() => {
-      refreshPars();
+      void (async () => {
+        const {data} = await supabase.from("golf_rounds").select("course_revision").eq("id", roundId).single();
+        if (data && round && data.course_revision !== round.course_revision) setStaleCourse(true);
+        else refreshPars();
+      })();
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [refreshPars]);
+  }, [refreshPars, round, roundId]);
 
   function updateScore(playerId: string, holeNumber: number, value: string) {
+    if (staleCourse || saving || refreshing || changingCourse) return;
     if (value !== "" && (!/^\d+$/.test(value) || Number(value) < 1)) {
       return;
     }
@@ -318,36 +345,45 @@ setPlayers(
     updateScore(playerId, holeNumber, String(nextValue));
   }
 
+  function hasUnsavedScores() {
+    return Object.keys(scores).some(key => (scores[key] ?? "") !== (savedScoresRef.current[key] ?? ""));
+  }
   async function refreshScores() {
+    if (saving || changingCourse || refreshing) return;
+    if (hasUnsavedScores() && !window.confirm("โหลดข้อมูลล่าสุดและทิ้งคะแนนที่ยังไม่ได้บันทึก?")) return;
     setRefreshing(true);
-    setMessage("");
-
-    const { data: scoreData, error } = await supabase
-      .from("golf_round_scores")
-      .select("player_id, hole_number, strokes")
-      .eq("round_id", roundId);
-
-    if (error) {
-      setMessage(`Update คะแนนไม่สำเร็จ: ${error.message}`);
-      setRefreshing(false);
-      return;
-    }
-
-    const latestScores: Record<string, string> = {};
-
-    (scoreData || []).forEach((score) => {
-      latestScores[`${score.player_id}-${score.hole_number}`] =
-        score.strokes === null ? "" : String(score.strokes);
-    });
-
-    setScores((current) => ({ ...current, ...latestScores }));
-    savedScoresRef.current = { ...latestScores };
-
-    setMessage("🔄 Update คะแนนล่าสุดเรียบร้อยแล้ว");
-    setRefreshing(false);
+    try { await loadScorecard(); } finally { setRefreshing(false); }
+  }
+  async function openCourseManager() {
+    if (!canChangeCourse || !round?.golf_course_id || staleCourse || saving || refreshing || savingPlayers) return;
+    if (hasUnsavedScores()) { alert("กรุณาบันทึกคะแนนก่อนเปลี่ยน Course"); return; }
+    const {data,error} = await supabase.from("golf_course_layouts").select("id,layout_name,hole_count,hole_pars").eq("golf_course_id",round.golf_course_id).order("layout_name");
+    if (error) { alert(error.message); return; }
+    setCourseOptions((data || []) as LayoutData[]);
+    setCourseOrder(courseSlots[0]?.order ?? 0);
+    setNewCourseId("");
+    setShowCourseManager(true);
+  }
+  async function changeCourse() {
+    if (!round || !canChangeCourse || staleCourse || changingCourse || !newCourseId || hasUnsavedScores()) return;
+    const slot = courseSlots.find(x => x.order === courseOrder);
+    if (!slot) return;
+    setChangingCourse(true);
+    try {
+      const args = {p_round_id:roundId,p_play_order:courseOrder,p_new_layout_id:newCourseId,p_expected_revision:round.course_revision};
+      let result = await supabase.rpc("change_round_course", {...args,p_confirm_delete:false});
+      if (result.error?.message.includes("DELETE_CONFIRMATION_REQUIRED")) {
+        if (!window.confirm(`ยืนยันลบคะแนนผู้เล่นทุกคนเฉพาะหลุม ${slot.start}–${slot.start+slot.layout.hole_count-1} เพื่อเปลี่ยน Course? คะแนนที่ลบจะกู้คืนผ่านหน้านี้ไม่ได้`)) return;
+        result = await supabase.rpc("change_round_course", {...args,p_confirm_delete:true});
+      }
+      if (result.error) { if(result.error.message.includes("COURSE_CHANGED")) setStaleCourse(true); alert(result.error.message); return; }
+      setShowCourseManager(false);
+      await loadScorecard();
+    } finally { setChangingCourse(false); }
   }
 
   async function saveAllScores() {
+    if (!round || staleCourse || saving || refreshing || changingCourse) return;
     setSaving(true);
     setMessage("");
 
@@ -377,13 +413,12 @@ setPlayers(
       return;
     }
 
-    const { error } = await supabase
-      .from("golf_round_scores")
-      .upsert(rows, {
-        onConflict: "player_id,hole_number",
-      });
+    const { error } = await supabase.rpc("save_round_scores_checked", {
+      p_round_id: roundId, p_expected_revision: round.course_revision, p_scores: rows,
+    });
 
     if (error) {
+      if (error.message.includes("COURSE_CHANGED")) setStaleCourse(true);
       setMessage(`บันทึกคะแนนไม่สำเร็จ: ${error.message}`);
     } else {
       const nextSaved = { ...savedScoresRef.current };
@@ -836,6 +871,9 @@ async function saveManagedPlayers() {
     📅 {round.play_date} · {holes.length} หลุม · {players.length} คน
   </p>
 
+  {canChangeCourse && courseSlots.length > 0 && round.golf_course_id && (
+    <button type="button" onClick={openCourseManager} disabled={staleCourse || saving || refreshing || savingPlayers || changingCourse} className="rounded-lg border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 disabled:opacity-50">🔄 เปลี่ยน Course</button>
+  )}
   {canManagePlayers && (
     <button
       type="button"
@@ -866,6 +904,25 @@ async function saveManagedPlayers() {
             </button>
           </div>
         </section>
+{staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">Course มีการเปลี่ยนแปลงหรือข้อมูลไม่ครบ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button type="button" onClick={refreshScores} className="underline">โหลดข้อมูลล่าสุด</button></div>}
+{showCourseManager && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-3">
+      <h2 className="text-lg font-bold text-green-900">🔄 เปลี่ยน Course</h2>
+      <label className="block text-sm">ช่วงหลุมที่ต้องการเปลี่ยน</label>
+      <select className="w-full rounded-xl border p-3" value={courseOrder} disabled={changingCourse} onChange={e=>{setCourseOrder(Number(e.target.value));setNewCourseId("");}}>
+        {courseSlots.map(slot=><option key={slot.order} value={slot.order}>{slot.layout.layout_name} · หลุม {slot.start}–{slot.start+slot.layout.hole_count-1}</option>)}
+      </select>
+      <label className="block text-sm">Course ใหม่</label>
+      <select className="w-full rounded-xl border p-3" value={newCourseId} disabled={changingCourse} onChange={e=>setNewCourseId(e.target.value)}>
+        <option value="">เลือก Course ใหม่</option>
+        {courseOptions.filter(option=>option.hole_count===courseSlots.find(slot=>slot.order===courseOrder)?.layout.hole_count && !courseSlots.some(slot=>slot.layout.id===option.id) && option.hole_pars?.length===option.hole_count && option.hole_pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6)).map(option=><option key={option.id} value={option.id}>{option.layout_name}</option>)}
+      </select>
+      <p className="text-xs text-red-600">หากมีคะแนนในช่วงที่เปลี่ยน ระบบจะขอให้ยืนยันลบคะแนนของผู้เล่นทุกคนก่อน คะแนนช่วงอื่นจะคงเดิม</p>
+      <div className="flex gap-2"><button type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3">ยกเลิก</button><button type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 text-white disabled:opacity-50">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
+    </div>
+  </div>
+)}
 {showPlayerManager && canManagePlayers && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
@@ -1468,7 +1525,7 @@ async function saveManagedPlayers() {
               <button
                 type="button"
                 onClick={saveAllScores}
-                disabled={saving}
+                disabled={saving || staleCourse || refreshing || changingCourse}
                 className="w-full rounded-xl bg-green-700 px-4 py-4 text-base font-bold text-white shadow-sm transition hover:bg-green-800 disabled:opacity-50"
               >
                 {saving ? "กำลังบันทึก..." : "💾 บันทึกคะแนนทุกคน"}

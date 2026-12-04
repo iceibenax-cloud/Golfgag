@@ -63,13 +63,6 @@ export default function StartRoundPage() {
   const [showCourseResults, setShowCourseResults] = useState(false);
   const [courseError, setCourseError] = useState("");
 
-  // ระบบเพิ่มสนามใหม่
-  const [showAddCourse, setShowAddCourse] = useState(false);
-  const [newCourseName, setNewCourseName] = useState("");
-  const [newCourseProvince, setNewCourseProvince] = useState("");
-  const [newLayoutName, setNewLayoutName] = useState("");
-  const [newLayoutHoleCount, setNewLayoutHoleCount] = useState("9");
-  const [addingCourse, setAddingCourse] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -124,7 +117,7 @@ export default function StartRoundPage() {
 
   // ค้นหาสนามเมื่อพิมพ์
   useEffect(() => {
-    if (selectedGolfCourse || showAddCourse) {
+    if (selectedGolfCourse) {
       setCourseResults([]);
       return;
     }
@@ -158,7 +151,7 @@ export default function StartRoundPage() {
     }, 350);
 
     return () => clearTimeout(timer);
-  }, [courseSearch, selectedGolfCourse, showAddCourse]);
+  }, [courseSearch, selectedGolfCourse]);
 
   const selectedLayouts = selectedLayoutIds
     .map((id) => courseLayouts.find((layout) => layout.id === id))
@@ -234,100 +227,6 @@ export default function StartRoundPage() {
     });
   }
 
-  function openAddCourse() {
-    setNewCourseName(courseSearch.trim());
-    setNewCourseProvince("");
-    setNewLayoutName("");
-    setNewLayoutHoleCount("9");
-    setShowAddCourse(true);
-    setShowCourseResults(false);
-    setCourseError("");
-  }
-
-  async function addNewCourse() {
-    if (!newCourseName.trim()) {
-      setMessage("กรุณากรอกชื่อสนาม");
-      return;
-    }
-    if (!newLayoutName.trim()) {
-      setMessage("กรุณากรอกชื่อคอร์ส เช่น Course A");
-      return;
-    }
-    if (!currentUserId) {
-      setMessage("ไม่พบข้อมูลผู้ใช้งาน");
-      return;
-    }
-
-    setAddingCourse(true);
-    setMessage("");
-
-    try {
-      let courseQuery = supabase
-        .from("golf_courses")
-        .select("id, course_name, province")
-        .eq("course_name", newCourseName.trim());
-
-      if (newCourseProvince.trim()) {
-        courseQuery = courseQuery.eq("province", newCourseProvince.trim());
-      } else {
-        courseQuery = courseQuery.is("province", null);
-      }
-
-      const { data: existingCourse, error: findError } =
-        await courseQuery.maybeSingle();
-
-      if (findError) throw new Error(findError.message);
-
-      let course = existingCourse as GolfCourse | null;
-
-      if (!course) {
-        const { data, error } = await supabase
-          .from("golf_courses")
-          .insert({
-            course_name: newCourseName.trim(),
-            province: newCourseProvince.trim() || null,
-            created_by: currentUserId,
-          })
-          .select("id, course_name, province")
-          .single();
-
-        if (error) throw new Error(error.message);
-        course = data as GolfCourse;
-      }
-
-      const { data: layout, error: layoutError } = await supabase
-        .from("golf_course_layouts")
-        .insert({
-          golf_course_id: course.id,
-          layout_name: newLayoutName.trim(),
-          hole_count: Number(newLayoutHoleCount),
-        })
-        .select("id, golf_course_id, layout_name, hole_count, hole_pars")
-        .single();
-
-      if (layoutError) {
-        if (layoutError.code === "23505") {
-          throw new Error("คอร์สนี้มีอยู่แล้ว กรุณาเลือกสนามจากรายการค้นหา");
-        }
-        throw new Error(layoutError.message);
-      }
-
-      setShowAddCourse(false);
-      setSelectedGolfCourse(course);
-      setCourseSearch(course.course_name);
-      setCourseLayouts([layout as GolfCourseLayout]);
-      setSelectedLayoutIds([layout.id]);
-      setCourseError("");
-      setMessage("เพิ่มสนามและคอร์สเรียบร้อยแล้ว");
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "เกิดข้อผิดพลาด";
-      setMessage("เพิ่มสนามไม่สำเร็จ: " + errorMessage);
-    } finally {
-      setAddingCourse(false);
-    }
-  }
-
   function addGuest() {
     const trimmed = guestInput.trim();
     if (!trimmed) return;
@@ -382,7 +281,7 @@ export default function StartRoundPage() {
       return;
     }
     if (courseLayouts.length === 0) {
-      setCourseError("สนามนี้ยังไม่มีข้อมูลคอร์ส กรุณาเพิ่มคอร์สก่อน");
+      setCourseError("สนามนี้ยังไม่มีข้อมูลคอร์ส กรุณาเลือกสนามอื่น");
       return;
     }
     if (selectedLayoutIds.length === 0) {
@@ -577,15 +476,7 @@ export default function StartRoundPage() {
                   >
                     เปลี่ยนสนาม
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={openAddCourse}
-                    className="text-xs font-semibold text-[#2f7048] hover:underline"
-                  >
-                    + เพิ่มสนามใหม่
-                  </button>
-                )}
+                ) : null}
               </div>
 
               <div className="relative">
@@ -613,14 +504,7 @@ export default function StartRoundPage() {
                   <div className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-md">
                     {courseResults.length === 0 ? (
                       <div className="p-3 text-center text-xs text-gray-500">
-                        ไม่พบสนาม &quot;{courseSearch}&quot;{" "}
-                        <button
-                          type="button"
-                          onClick={openAddCourse}
-                          className="font-bold text-[#2f7048] underline"
-                        >
-                          + เพิ่มสนามใหม่
-                        </button>
+                        ไม่พบสนาม &quot;{courseSearch}&quot;
                       </div>
                     ) : (
                       courseResults.map((course) => (
@@ -652,66 +536,6 @@ export default function StartRoundPage() {
               )}
             </div>
 
-            {showAddCourse && (
-              <div className="space-y-3 rounded-2xl border border-[#cce0c8] bg-[#f5f7ef] p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-bold text-[#24452f]">
-                    + เพิ่มสนามและคอร์สใหม่
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddCourse(false)}
-                    className="text-xs text-gray-500"
-                  >
-                    ปิด ✕
-                  </button>
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="ชื่อสนามกอล์ฟ *"
-                  value={newCourseName}
-                  onChange={(e) => setNewCourseName(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-sm outline-none"
-                />
-
-                <input
-                  type="text"
-                  placeholder="จังหวัด (ถ้ามี)"
-                  value={newCourseProvince}
-                  onChange={(e) => setNewCourseProvince(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-sm outline-none"
-                />
-
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    placeholder="ชื่อคอร์ส เช่น A"
-                    value={newLayoutName}
-                    onChange={(e) => setNewLayoutName(e.target.value)}
-                    className="col-span-2 rounded-xl border border-gray-200 bg-white p-2.5 text-sm outline-none"
-                  />
-                  <select
-                    value={newLayoutHoleCount}
-                    onChange={(e) => setNewLayoutHoleCount(e.target.value)}
-                    className="rounded-xl border border-gray-200 bg-white p-2.5 text-sm font-semibold outline-none"
-                  >
-                    <option value="9">9 หลุม</option>
-                    <option value="18">18 หลุม</option>
-                  </select>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={addNewCourse}
-                  disabled={addingCourse}
-                  className="w-full rounded-xl bg-[#2f7048] py-2.5 text-sm font-bold text-white disabled:opacity-50"
-                >
-                  {addingCourse ? "กำลังบันทึก..." : "บันทึกสนามใหม่"}
-                </button>
-              </div>
-            )}
-
             {selectedGolfCourse && (
               <div className="space-y-3 rounded-2xl border border-[#e2eddf] bg-[#f9faf6] p-4">
                 <div className="flex items-center justify-between">
@@ -733,14 +557,7 @@ export default function StartRoundPage() {
                   <p className="text-xs text-gray-400">กำลังโหลดคอร์ส...</p>
                 ) : courseLayouts.length === 0 ? (
                   <p className="text-xs text-gray-500">
-                    สนามนี้ยังไม่มีคอร์ส{" "}
-                    <button
-                      type="button"
-                      onClick={openAddCourse}
-                      className="font-bold text-[#2f7048] underline"
-                    >
-                      + เพิ่มคอร์ส
-                    </button>
+                    สนามนี้ยังไม่มีคอร์ส กรุณาเลือกสนามอื่น
                   </p>
                 ) : (
                   <>

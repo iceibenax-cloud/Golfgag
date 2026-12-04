@@ -48,9 +48,6 @@ function CasualScorecardContent() {
   const [showSummary, setShowSummary] = useState(false);
   const [showScorecard, setShowScorecard] = useState(false);
 
-  const [showParEditor, setShowParEditor] = useState(false);
-  const [editingPars, setEditingPars] = useState<number[]>([]);
-  const [savingPars, setSavingPars] = useState(false);
 
   const loadScorecard = useCallback(async () => {
     if (!roundId) {
@@ -103,7 +100,6 @@ function CasualScorecardContent() {
     }));
 
     setHoles(generatedHoles);
-    setEditingPars(generatedHoles.map((hole) => hole.par));
 
     const { data: playerData } = await supabase
       .from("casual_round_players")
@@ -198,46 +194,6 @@ function CasualScorecardContent() {
     setSaving(false);
   }
 
-  function openParEditor() {
-    setEditingPars(holes.map((hole) => hole.par));
-    setShowParEditor(true);
-    setMessage("");
-  }
-
-  async function savePars() {
-    if (
-      editingPars.length !== holes.length ||
-      editingPars.some((par) => !Number.isInteger(par) || par < 3 || par > 6)
-    ) {
-      setMessage("กรุณากำหนด Par แต่ละหลุมเป็น 3, 4, 5 หรือ 6");
-      return;
-    }
-
-    setSavingPars(true);
-    setMessage("");
-
-    const { error } = await supabase
-      .from("casual_rounds")
-      .update({ hole_pars: editingPars })
-      .eq("id", roundId);
-
-    if (error) {
-      setMessage(`บันทึก Par ไม่สำเร็จ: ${error.message}`);
-      setSavingPars(false);
-      return;
-    }
-
-    setHoles((current) =>
-      current.map((hole, index) => ({
-        ...hole,
-        par: editingPars[index],
-      }))
-    );
-
-    setShowParEditor(false);
-    setMessage("บันทึก Par เรียบร้อยแล้ว");
-    setSavingPars(false);
-  }
 
   function getPlayerSummary(playerId: string) {
     const completedHoles = holes.filter((hole) => {
@@ -775,13 +731,6 @@ function CasualScorecardContent() {
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={openParEditor}
-                className="mt-3 w-full rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800"
-              >
-                ⚙️ แก้ไข Par ของสนาม
-              </button>
 
               <div className="mt-4 grid grid-cols-9 gap-1.5">
                 {holes.map((hole, index) => (
@@ -800,81 +749,6 @@ function CasualScorecardContent() {
                 ))}
               </div>
             </section>
-
-            {showParEditor && (
-              <section className="rounded-2xl border border-green-200 bg-white p-4 shadow-sm">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-green-900">
-                    ตั้งค่า Par ทุกหลุม
-                  </h2>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowParEditor(false)}
-                    className="text-sm font-semibold text-gray-500"
-                  >
-                    ปิด ✕
-                  </button>
-                </div>
-
-                <p className="mb-4 text-xs text-gray-500">
-                  ปรับ Par ของแต่ละหลุมในรอบนี้ได้ตามจริง
-                </p>
-
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
-                  {holes.map((hole, index) => (
-                    <div
-                      key={hole.number}
-                      className="rounded-xl border border-gray-100 p-2 text-center"
-                    >
-                      <p className="mb-2 text-xs font-semibold text-gray-500">
-                        Hole {hole.number}
-                      </p>
-
-                      <select
-                        value={editingPars[index] ?? hole.par}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-
-                          setEditingPars((current) =>
-                            current.map((par, i) =>
-                              i === index ? value : par
-                            )
-                          );
-                        }}
-                        className="w-full rounded-lg border border-gray-200 bg-white p-2 text-center text-lg font-bold text-green-800"
-                      >
-                        {[3, 4, 5, 6].map((par) => (
-                          <option key={par} value={par}>
-                            {par}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-4 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowParEditor(false)}
-                    disabled={savingPars}
-                    className="flex-1 rounded-xl border border-gray-200 px-4 py-3 font-semibold text-gray-600 disabled:opacity-50"
-                  >
-                    ยกเลิก
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={savePars}
-                    disabled={savingPars}
-                    className="flex-1 rounded-xl bg-green-700 px-4 py-3 font-bold text-white disabled:opacity-50"
-                  >
-                    {savingPars ? "กำลังบันทึก..." : "💾 บันทึก Par"}
-                  </button>
-                </div>
-              </section>
-            )}
 
             <section className="rounded-2xl bg-white p-4 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
