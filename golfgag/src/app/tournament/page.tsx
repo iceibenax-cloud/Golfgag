@@ -36,10 +36,86 @@ const statusLabels: Record<string, string> = {
 
 export default function TournamentPage() {
   const [tab, setTab] = useState("upcoming");
+  const [currentUserId, setCurrentUserId] = useState("");
   const [mine, setMine] = useState<Tournament[]>([]);
   const [published, setPublished] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [deleteTarget, setDeleteTarget] =
+    useState<Tournament | null>(null);
+
+  const [pin, setPin] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  function openDelete(item: Tournament) {
+    if (item.created_by !== currentUserId ||
+        item.status !== "draft") return;
+
+    setPin("");
+    setDeleteError("");
+    setDeleteTarget(item);
+  }
+
+  function closeDelete() {
+    if (deleting) return;
+
+    setDeleteTarget(null);
+    setPin("");
+    setDeleteError("");
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return;
+
+    if (!/^[0-9]{4}$/.test(pin)) {
+      setDeleteError("กรุณากรอก PIN 4 หลัก");
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError("");
+
+    const targetId = deleteTarget.id;
+
+    try {
+      const { error } = await supabase.rpc(
+        "delete_golf_tournament",
+        {
+          p_tournament_id: targetId,
+          p_pin: pin
+        }
+      );
+
+      if (error) throw error;
+
+      setMine(old =>
+        old.filter(item => item.id !== targetId)
+      );
+
+      setDeleteTarget(null);
+      setPin("");
+      setDeleteError("");
+
+      alert("ลบการแข่งขันสำเร็จ!");
+
+    } catch (err) {
+      setDeleteError(
+        typeof err === "object" &&
+        err !== null &&
+        "message" in err
+          ? String(err.message)
+          : "ไม่สามารถลบการแข่งขันได้"
+      );
+
+      setPin("");
+
+    } finally {
+      setDeleting(false);
+    }
+  }
+
 
   useEffect(() => {
     async function load() {
@@ -53,6 +129,7 @@ export default function TournamentPage() {
         }
 
         const userId = data.user.id;
+        setCurrentUserId(userId);
 
         const [a, b] = await Promise.all([
           supabase
@@ -133,6 +210,32 @@ export default function TournamentPage() {
           {" • "}
           {item.competition_format.replace(/_/g, " ")}
         </p>
+
+        {item.created_by === currentUserId &&
+          item.status === "draft" && (
+            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-green-100 pt-3">
+
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.href =
+                    `/tournament/edit/${item.id}`;
+                }}
+                className="rounded-xl border border-green-200 bg-green-50 px-3 py-2.5 text-sm font-semibold text-[#2f7048] hover:bg-green-100"
+              >
+                ✏️ แก้ไข
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openDelete(item)}
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100"
+              >
+                🗑️ ลบ
+              </button>
+
+            </div>
+          )}
       </div>
     );
   }
@@ -268,6 +371,106 @@ export default function TournamentPage() {
             )}
           </div>
         </section>
+
+        {deleteTarget && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-title"
+              className="w-full max-w-sm rounded-3xl bg-white p-6 text-[#24452f] shadow-xl"
+            >
+
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-3xl">
+                🗑️
+              </div>
+
+              <h2
+                id="delete-title"
+                className="mt-4 text-center text-xl font-bold"
+              >
+                ยืนยันการลบการแข่งขัน
+              </h2>
+
+              <p className="mt-3 break-words text-center font-semibold">
+                {deleteTarget.tournament_name}
+              </p>
+
+              <div className="mt-4 rounded-xl bg-red-50 p-3 text-center text-sm text-red-700">
+                ข้อมูลการแข่งขันจะถูกลบถาวร
+                และไม่สามารถกู้คืนได้
+              </div>
+
+              <form
+                autoComplete="off"
+                onSubmit={e => {
+                  e.preventDefault();
+                  void confirmDelete();
+                }}
+              >
+
+                <label className="mt-5 block text-center text-sm font-bold">
+                  กรุณากรอก PIN 4 หลัก
+
+                  <input
+                    autoFocus
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={4}
+                    value={pin}
+                    disabled={deleting}
+                    onChange={e => {
+                      setPin(
+                        e.target.value
+                          .replace(/[^0-9]/g, "")
+                          .slice(0, 4)
+                      );
+                      setDeleteError("");
+                    }}
+                    placeholder="••••"
+                    className="mt-3 w-full rounded-xl border border-green-200 bg-white p-4 text-center text-2xl tracking-[0.5em] text-[#24452f]"
+                  />
+                </label>
+
+                {deleteError && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-xl bg-red-50 p-3 text-center text-sm text-red-700"
+                  >
+                    {deleteError}
+                  </div>
+                )}
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={closeDelete}
+                    className="rounded-xl border border-gray-200 bg-gray-100 p-3 font-semibold text-gray-700 disabled:opacity-50"
+                  >
+                    ยกเลิก
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={deleting || pin.length !== 4}
+                    className="rounded-xl bg-red-600 p-3 font-bold text-white disabled:opacity-50"
+                  >
+                    {deleting
+                      ? "กำลังลบ..."
+                      : "ยืนยันการลบ"}
+                  </button>
+
+                </div>
+
+              </form>
+            </div>
+          </div>
+        )}
 
         <footer className="py-4 text-center text-xs text-gray-400">
           © 2026 Golf Gaek Gaek
