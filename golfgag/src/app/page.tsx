@@ -55,22 +55,24 @@ export default function Home() {
         </header>
 
         <section className="rounded-3xl bg-white p-6 shadow-sm">
-          <p className="text-sm text-gray-500">HELLO, GOLFER 👋</p>
-
-          <h2 className="mt-2 text-2xl font-bold">
-            พร้อมออกรอบหรือยัง?
-          </h2>
-
-          <p className="mt-2 text-gray-500">
-            เก็บทุกสกอร์ ทุกความทรงจำ ไปกับเพื่อนๆ ในก๊วน
-          </p>
-
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold tracking-wide text-[#55745d]">
+                GOLFGAG TOURNAMENT
+              </p>
+              <h2 className="mt-2 text-2xl font-bold">ทัวร์นาเมนต์</h2>
+              <p className="mt-2 text-sm text-gray-500">
+                สร้างการแข่งขันและชวนเพื่อนร่วมสนุก
+              </p>
+            </div>
+            <span aria-hidden="true" className="shrink-0 text-5xl">🏆</span>
+          </div>
           <button
-            onClick={() => goToPage(null)}
-            disabled
-            className="mt-6 cursor-not-allowed rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white opacity-60"
+            type="button"
+            onClick={() => goToPage("/tournament")}
+            className="mt-6 w-full rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white transition hover:bg-[#244b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048]"
           >
-            + สร้างรอบกอล์ฟ (เร็วๆ นี้)
+            เข้าสู่ทัวร์นาเมนต์ →
           </button>
         </section>
 
