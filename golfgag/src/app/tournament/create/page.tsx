@@ -99,35 +99,161 @@ export default function CreateTournamentPage() {
   }, []);
 
   useEffect(() => {
-    async function load() {
+    let active = true;
+
+    setLoading(true);
+
+    const timer = setTimeout(async () => {
       try {
-        const { data: auth } =
-          await supabase.auth.getUser();
+        const { data: auth } = await supabase.auth.getUser();
 
         if (!auth.user) {
-          setError("กรุณาเข้าสู่ระบบก่อน");
-          return;
+          throw new Error("กรุณาเข้าสู่ระบบก่อน");
         }
 
-        const { data, error } = await supabase
+        const keyword = search.trim();
+
+        const provinceAliases: Record<string, string> = {
+          "bangkok": "กรุงเทพมหานคร",
+          "bkk": "กรุงเทพมหานคร",
+          "krungthep": "กรุงเทพมหานคร",
+          "am natcharoen": "อำนาจเจริญ",
+          "amnatcharoen": "อำนาจเจริญ",
+          "angthong": "อ่างทอง",
+          "ayutthaya": "พระนครศรีอยุธยา",
+          "phranakhonsiayutthaya": "พระนครศรีอยุธยา",
+          "buengkan": "บึงกาฬ",
+          "buriram": "บุรีรัมย์",
+          "chachoengsao": "ฉะเชิงเทรา",
+          "chainat": "ชัยนาท",
+          "chaiyaphum": "ชัยภูมิ",
+          "chanthaburi": "จันทบุรี",
+          "chiangmai": "เชียงใหม่",
+          "chiangrai": "เชียงราย",
+          "chonburi": "ชลบุรี",
+          "chumphon": "ชุมพร",
+          "kalasin": "กาฬสินธุ์",
+          "kamphaengphet": "กำแพงเพชร",
+          "kanchanaburi": "กาญจนบุรี",
+          "khonkaen": "ขอนแก่น",
+          "krabi": "กระบี่",
+          "lampang": "ลำปาง",
+          "lamphun": "ลำพูน",
+          "loei": "เลย",
+          "lopburi": "ลพบุรี",
+          "maehongson": "แม่ฮ่องสอน",
+          "mahasarakham": "มหาสารคาม",
+          "mukdahan": "มุกดาหาร",
+          "nakhonnayok": "นครนายก",
+          "nakhonpathom": "นครปฐม",
+          "nakhonphanom": "นครพนม",
+          "nakhonratchasima": "นครราชสีมา",
+          "korat": "นครราชสีมา",
+          "nakhonsawan": "นครสวรรค์",
+          "nakhonsithammarat": "นครศรีธรรมราช",
+          "nan": "น่าน",
+          "narathiwat": "นราธิวาส",
+          "nongbualamphu": "หนองบัวลำภู",
+          "nongkhai": "หนองคาย",
+          "nonthaburi": "นนทบุรี",
+          "pathumthani": "ปทุมธานี",
+          "pattani": "ปัตตานี",
+          "phangnga": "พังงา",
+          "phatthalung": "พัทลุง",
+          "phayao": "พะเยา",
+          "phetchabun": "เพชรบูรณ์",
+          "phetchaburi": "เพชรบุรี",
+          "phichit": "พิจิตร",
+          "phitsanulok": "พิษณุโลก",
+          "phrae": "แพร่",
+          "phuket": "ภูเก็ต",
+          "prachinburi": "ปราจีนบุรี",
+          "prachuapkhirikhan": "ประจวบคีรีขันธ์",
+          "ranong": "ระนอง",
+          "ratchaburi": "ราชบุรี",
+          "rayong": "ระยอง",
+          "roiet": "ร้อยเอ็ด",
+          "sakaeo": "สระแก้ว",
+          "sakonnakhon": "สกลนคร",
+          "samutprakan": "สมุทรปราการ",
+          "samutsakhon": "สมุทรสาคร",
+          "samutsongkhram": "สมุทรสงคราม",
+          "saraburi": "สระบุรี",
+          "satun": "สตูล",
+          "singburi": "สิงห์บุรี",
+          "sisaket": "ศรีสะเกษ",
+          "srisaket": "ศรีสะเกษ",
+          "songkhla": "สงขลา",
+          "sukhothai": "สุโขทัย",
+          "suphanburi": "สุพรรณบุรี",
+          "suratthani": "สุราษฎร์ธานี",
+          "surin": "สุรินทร์",
+          "tak": "ตาก",
+          "trang": "ตรัง",
+          "trat": "ตราด",
+          "ubonratchathani": "อุบลราชธานี",
+          "udonthani": "อุดรธานี",
+          "uthaithani": "อุทัยธานี",
+          "uttaradit": "อุตรดิตถ์",
+          "yala": "ยะลา",
+          "yasothon": "ยโสธร"
+        };
+
+        const normalizedKeyword = keyword
+          .toLowerCase()
+          .replace(/[\s-]+/g, "");
+
+        const provinceKeyword =
+          provinceAliases[normalizedKeyword] ?? keyword;
+
+        const baseQuery = () => supabase
           .from("golf_courses")
           .select("id,course_name,province")
           .order("course_name")
-          .range(0, 999);
+          .limit(100);
 
-        if (error) throw error;
+        let results: Course[] = [];
 
-        setCourses((data ?? []) as Course[]);
+        if (keyword) {
+          const [byName, byProvince] = await Promise.all([
+            baseQuery().ilike("course_name", `%${keyword}%`),
+            baseQuery().ilike("province", `%${provinceKeyword}%`)
+          ]);
+
+          if (byName.error) throw byName.error;
+          if (byProvince.error) throw byProvince.error;
+
+          results = Array.from(
+            new Map(
+              [...(byName.data ?? []), ...(byProvince.data ?? [])]
+                .map(c => [c.id, c])
+            ).values()
+          ) as Course[];
+        } else {
+          const { data, error } = await baseQuery();
+
+          if (error) throw error;
+          results = (data ?? []) as Course[];
+        }
+
+        if (active) setCourses(results);
+
       } catch (err) {
         console.error(err);
-        setError("ไม่สามารถโหลดข้อมูลสนามกอล์ฟได้");
+        if (active) {
+          setCourses([]);
+          setError("ไม่สามารถค้นหาสนามกอล์ฟได้");
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
-    }
+    }, 300);
 
-    load();
-  }, []);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [search]);
 
   useEffect(() => {
     let active = true;
@@ -184,12 +310,6 @@ export default function CreateTournamentPage() {
       sum + (l.hole_pars ?? []).reduce(
         (a, b) => a + b, 0
       ), 0
-  );
-
-  const filteredCourses = courses.filter(c =>
-    `${c.course_name} ${c.province ?? ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
   );
 
   function validLayout(l: Layout) {
@@ -467,33 +587,64 @@ export default function CreateTournamentPage() {
             </h2>
 
             <input
+              type="search"
               className={field}
               placeholder="🔍 ค้นหาชื่อสนามหรือจังหวัด"
               value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-
-            <select
-              required
-              className={field}
-              value={courseId}
               onChange={e => {
-                setCourseId(e.target.value);
+                setSearch(e.target.value);
+                setCourseId("");
                 setSelected([]);
                 setLayouts([]);
+                setCourses([]);
                 setError("");
               }}
-            >
-              <option value="">
-                {loading ? "กำลังโหลด..." : "เลือกสนามกอล์ฟ"}
-              </option>
+            />
 
-              {filteredCourses.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.course_name}
-                </option>
-              ))}
-            </select>
+            {loading ? (
+              <p className="text-sm text-gray-500">
+                กำลังค้นหาสนาม...
+              </p>
+            ) : (
+              <div className="max-h-64 space-y-2 overflow-y-auto">
+                {!courses.length && (
+                  <p className="p-3 text-sm text-gray-500">
+                    ไม่พบสนามกอล์ฟ
+                  </p>
+                )}
+
+                {courses.map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      if (courseId !== c.id) {
+                        setCourseId(c.id);
+                        setSelected([]);
+                        setLayouts([]);
+                        setError("");
+                      }
+                    }}
+                    className={`w-full rounded-xl border p-3 text-left text-sm ${
+                      courseId === c.id
+                        ? "border-green-600 bg-green-50"
+                        : "border-gray-200 bg-white"
+                    }`}
+                  >
+                    <p className="font-bold text-[#24452f]">
+                      {courseId === c.id ? "✅ " : ""}
+                      {c.course_name}
+                    </p>
+
+                    {c.province && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        {c.province}
+                      </p>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {layoutLoading && (
               <p className="text-sm">กำลังโหลด Course...</p>
