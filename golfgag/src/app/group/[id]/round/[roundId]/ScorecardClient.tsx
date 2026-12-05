@@ -907,19 +907,19 @@ async function saveManagedPlayers() {
 {staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">Course มีการเปลี่ยนแปลงหรือข้อมูลไม่ครบ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button type="button" onClick={refreshScores} className="underline">โหลดข้อมูลล่าสุด</button></div>}
 {showCourseManager && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-3">
+    <div className="w-full max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl space-y-3 [color-scheme:light]">
       <h2 className="text-lg font-bold text-green-900">🔄 เปลี่ยน Course</h2>
-      <label className="block text-sm">ช่วงหลุมที่ต้องการเปลี่ยน</label>
-      <select className="w-full rounded-xl border p-3" value={courseOrder} disabled={changingCourse} onChange={e=>{setCourseOrder(Number(e.target.value));setNewCourseId("");}}>
+      <label className="block text-sm font-medium text-gray-700">ช่วงหลุมที่ต้องการเปลี่ยน</label>
+      <select className="w-full rounded-xl border border-gray-300 bg-white p-3 text-gray-900 focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-200 disabled:opacity-60" value={courseOrder} disabled={changingCourse} onChange={e=>{setCourseOrder(Number(e.target.value));setNewCourseId("");}}>
         {courseSlots.map(slot=><option key={slot.order} value={slot.order}>{slot.layout.layout_name} · หลุม {slot.start}–{slot.start+slot.layout.hole_count-1}</option>)}
       </select>
-      <label className="block text-sm">Course ใหม่</label>
-      <select className="w-full rounded-xl border p-3" value={newCourseId} disabled={changingCourse} onChange={e=>setNewCourseId(e.target.value)}>
+      <label className="block text-sm font-medium text-gray-700">Course ใหม่</label>
+      <select className="w-full rounded-xl border border-gray-300 bg-white p-3 text-gray-900 focus:border-green-700 focus:outline-none focus:ring-2 focus:ring-green-200 disabled:opacity-60" value={newCourseId} disabled={changingCourse} onChange={e=>setNewCourseId(e.target.value)}>
         <option value="">เลือก Course ใหม่</option>
         {courseOptions.filter(option=>option.hole_count===courseSlots.find(slot=>slot.order===courseOrder)?.layout.hole_count && !courseSlots.some(slot=>slot.layout.id===option.id) && option.hole_pars?.length===option.hole_count && option.hole_pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6)).map(option=><option key={option.id} value={option.id}>{option.layout_name}</option>)}
       </select>
-      <p className="text-xs text-red-600">หากมีคะแนนในช่วงที่เปลี่ยน ระบบจะขอให้ยืนยันลบคะแนนของผู้เล่นทุกคนก่อน คะแนนช่วงอื่นจะคงเดิม</p>
-      <div className="flex gap-2"><button type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3">ยกเลิก</button><button type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 text-white disabled:opacity-50">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
+      <p className="text-xs text-red-700">หากมีคะแนนในช่วงที่เปลี่ยน ระบบจะขอให้ยืนยันลบคะแนนของผู้เล่นทุกคนก่อน คะแนนช่วงอื่นจะคงเดิม</p>
+      <div className="flex gap-2"><button type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3 font-semibold text-gray-800 disabled:opacity-60">ยกเลิก</button><button type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 font-semibold text-white disabled:bg-gray-200 disabled:text-gray-600">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
     </div>
   </div>
 )}
