@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import TournamentPairings from "./TournamentPairings";
+import TournamentMyFlight from "./TournamentMyFlight";
 
 type Tournament = {
   id: string;
@@ -575,6 +576,9 @@ export default function TournamentDetail({ id }: { id: string }) {
               </div>
             )}
           </>
+        )}
+        {!loading && registrationInstalled && tournament?.id === id && tournament.registered && tournament.status !== "cancelled" && (
+          <TournamentMyFlight key={id} id={id} />
         )}
         {rosterVisible && tournament?.id === id && checkIn && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">
