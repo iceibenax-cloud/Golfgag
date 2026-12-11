@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import TournamentPairings from "./TournamentPairings";
 
 type Tournament = {
   id: string;
@@ -64,6 +65,7 @@ export default function TournamentDetail({ id }: { id: string }) {
   const [rosterPage, setRosterPage] = useState(0);
   const [roster, setRoster] = useState<Registrant[]>([]);
   const [checkIn, setCheckIn] = useState<(CheckInCounts & { can_check_in: boolean }) | null>(null);
+  const [pairingsRevision, setPairingsRevision] = useState(0);
   const [busyCheckIn, setBusyCheckIn] = useState<string | null>(null);
   const [checkInError, setCheckInError] = useState("");
   const [rosterState, setRosterState] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -342,6 +344,7 @@ export default function TournamentDetail({ id }: { id: string }) {
         return;
       }
       const result = data as CheckInCounts & { checked_in_at: string | null };
+      setPairingsRevision((current) => current + 1);
       setRoster((current) => current.map((row) => row.check_in_key === key
         ? { ...row, checked_in_at: result.checked_in_at } : row));
       setCheckIn((current) => current ? {
@@ -572,6 +575,11 @@ export default function TournamentDetail({ id }: { id: string }) {
               </div>
             )}
           </>
+        )}
+        {rosterVisible && tournament?.id === id && checkIn && (
+          <section className="rounded-3xl bg-white p-5 shadow-sm">
+            <TournamentPairings id={id} refresh={refresh + pairingsRevision} />
+          </section>
         )}
       </div>
     </main>
