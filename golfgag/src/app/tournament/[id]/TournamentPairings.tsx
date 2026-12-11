@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+type Player = { check_in_key: string; display_name: string; flight_number: number | null };
+type Pairings = { version: string; can_edit: boolean; players: Player[] };
+const CAPACITY = 4;
+
+export default function TournamentPairings({ id, refresh }: { id: string; refresh: number }) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState<Pairings | null>(null);
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [stale, setStale] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const pending = useRef(false);
+  const [loadedAt, setLoadedAt] = useState(refresh);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const { data, error } = await supabase.rpc("get_golf_tournament_pairings", { p_tournament_id: id });
+        if (error || !data) throw error ?? new Error("Missing pairings");
+        if (!active) return;
+        const result = data as Pairings;
+        setLoadedAt(refresh);
+        setSaved(result);
+        setPlayers(result.players);
+        setStale(false);
+      } catch {
+        if (!active) return;
+        setSaved(null);
+        setPlayers([]);
+        setError("โหลดรายชื่อจัดก๊วนไม่สำเร็จ กรุณาลองใหม่");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+    // Refreshes originating in the parent are handled as stale drafts, not discarded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, open, revision]);
+
+  const changed = saved !== null && players.some((p, i) => p.flight_number !== saved.players[i]?.flight_number);
+  const reloadNeeded = stale || Boolean(saved && loadedAt !== refresh);
+  const canEdit = Boolean(saved?.can_edit && !reloadNeeded && !loading && !saving);
+  const countByFlight = new Map<number, number>();
+  for (const p of players) if (p.flight_number !== null) {
+    countByFlight.set(p.flight_number, (countByFlight.get(p.flight_number) ?? 0) + 1);
+  }
+  const flights = [...countByFlight.keys()].sort((a, b) => a - b);
+  const flightSet = new Set(flights);
+  let nextFlight = 1;
+  while (flightSet.has(nextFlight)) nextFlight++;
+
+  function autoGroup() {
+    if (!canEdit || !players.length) return;
+    const n = Math.ceil(players.length / CAPACITY);
+    setPlayers(players.map((p, i) => ({ ...p, flight_number: (i % n) + 1 })));
+    setNotice("");
+  }
+
+  function move(key: string, value: string) {
+    if (!canEdit) return;
+    const target = value === "" ? null : Number(value);
+    setPlayers((current) => {
+      if (target !== null && (!Number.isInteger(target) || target < 1 || target > 9999 ||
+        current.filter((p) => p.check_in_key !== key && p.flight_number === target).length >= CAPACITY)) return current;
+      return current.map((p) => p.check_in_key === key ? { ...p, flight_number: target } : p);
+    });
+    setNotice("");
+  }
+
+  async function save() {
+    if (!saved || !canEdit || !changed || pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("save_golf_tournament_pairings", {
+        p_tournament_id: id,
+        p_expected_version: saved.version,
+        p_players: players.map(({ check_in_key, flight_number }) => ({ check_in_key, flight_number })),
+      });
+      if (error || !data) {
+        if (error?.message === "PAIRINGS_CHANGED" || error?.message === "PAIRINGS_CLOSED") {
+          setStale(true);
+          setError(error.message === "PAIRINGS_CHANGED"
+            ? "รายชื่อหรือก๊วนเปลี่ยนแล้ว โหลดใหม่ก่อนบันทึก"
+            : "ตอนนี้ไม่สามารถแก้ก๊วนได้ กรุณาโหลดข้อมูลใหม่");
+        } else {
+          setError(error?.message === "FLIGHT_FULL" ? "หนึ่งก๊วนมีได้ไม่เกิน 4 คน" : "บันทึกก๊วนไม่สำเร็จ กรุณาลองใหม่");
+        }
+        return;
+      }
+      const result = data as Pairings;
+      setSaved(result);
+      setPlayers(result.players);
+      setNotice("บันทึกก๊วนแล้ว");
+    } catch {
+      setError("เชื่อมต่อไม่สำเร็จ กรุณาโหลดก๊วนเพื่อตรวจว่าบันทึกแล้วหรือยัง");
+      setStale(true);
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
+  function reload() {
+    if (changed && !window.confirm("โหลดใหม่และทิ้งการจัดก๊วนที่ยังไม่ได้บันทึก?")) return;
+    setNotice("");
+    setRevision((current) => current + 1);
+  }
+
+  return (
+    <div className="space-y-3 border-t border-green-100 pt-4">
+      <button type="button" disabled={saving}
+        onClick={() => {
+          if (open && changed && !window.confirm("ปิดและทิ้งการจัดก๊วนที่ยังไม่ได้บันทึก?")) return;
+          setNotice("");
+          setOpen(!open);
+        }}
+        aria-expanded={open} className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-60">
+        {open ? "ซ่อนจัดก๊วน" : "จัดก๊วน"}
+      </button>
+      {open && (
+        <section aria-label="จัดก๊วน" className="space-y-3 rounded-2xl border border-green-100 bg-green-50 p-3">
+          <h3 className="font-bold">จัดก๊วนจากคนที่เช็กอินแล้ว</h3>
+          {loading ? <p role="status" className="text-sm">กำลังโหลดก๊วน...</p> : (
+            <>
+              {notice && <p role="status" className="text-sm font-semibold">{notice}</p>}
+              {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+              {reloadNeeded && <p className="text-sm text-amber-900">โหลดก๊วนใหม่เพื่อใช้รายชื่อและสถานะล่าสุด</p>}
+              {saved && !saved.can_edit && <p className="text-sm text-gray-700">แก้ก๊วนได้เฉพาะวันแข่งตามเวลาไทย ก่อนจบการแข่งขัน</p>}
+              {saved && players.length === 0 && <p className="text-sm">ยังไม่มีคนเช็กอิน</p>}
+              {players.length > 0 && (
+                <>
+                  <p className="text-sm">เช็กอิน {players.length} คน · {flights.length} ก๊วน · ยังไม่จัด {players.filter(p => p.flight_number === null).length} คน</p>
+                  {canEdit && <button type="button" onClick={autoGroup} className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold">แบ่งก๊วนอัตโนมัติ (ไม่เกิน 4 คน)</button>}
+                  {[...flights, null].map(flight => {
+                    const members = players.filter(p => p.flight_number === flight);
+                    if (!members.length) return null;
+                    return (
+                      <div key={flight ?? "unassigned"} className="rounded-xl bg-white p-3">
+                        <h4 className="mb-2 text-sm font-bold">{flight === null ? "ยังไม่จัด" : "ก๊วน " + flight} · {members.length} คน</h4>
+                        <ul className="space-y-2">
+                          {members.map(p => (
+                            <li key={p.check_in_key} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                              <span className="min-w-0 break-words">{p.display_name}</span>
+                              {saved?.can_edit && (
+                                <select aria-label={"เลือกก๊วนของ " + p.display_name} disabled={!canEdit}
+                                  value={p.flight_number ?? ""} onChange={e => move(p.check_in_key, e.target.value)}
+                                  className="min-h-11 rounded-lg border border-green-200 bg-white px-2">
+                                  <option value="">ยังไม่จัด</option>
+                                  {flights.map(f => <option key={f} value={f} disabled={p.flight_number !== f && (countByFlight.get(f) ?? 0) >= CAPACITY}>ก๊วน {f}</option>)}
+                                  {nextFlight <= 9999 && <option value={nextFlight}>ก๊วนใหม่ ({nextFlight})</option>}
+                                </select>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={saving} onClick={reload}
+                  className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold disabled:opacity-60">โหลดก๊วนใหม่</button>
+                {saved?.can_edit && <button type="button" disabled={!canEdit || !changed} onClick={save}
+                  className="min-h-11 rounded-xl bg-green-800 px-4 text-sm font-bold text-white disabled:opacity-50">
+                  {saving ? "กำลังบันทึก..." : "บันทึกก๊วน"}
+                </button>}
+              </div>
+              {saved && <p className="text-xs text-gray-600">เห็นเฉพาะผู้จัด ยังไม่ส่งก๊วนให้ผู้เล่น</p>}
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
