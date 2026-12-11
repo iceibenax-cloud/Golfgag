@@ -44,6 +44,7 @@ const dateFormat = new Intl.DateTimeFormat("th-TH", { dateStyle: "long", timeZon
 const deadlineFormat = new Intl.DateTimeFormat("th-TH", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok",
 });
+const unavailableMessage = "ไม่พบการแข่งขัน หรือต้องใช้ลิงก์เชิญจากผู้จัด";
 const label = (value: string) => value.replaceAll("_", " ");
 
 export default function TournamentDetail({ id }: { id: string }) {
@@ -52,6 +53,10 @@ export default function TournamentDetail({ id }: { id: string }) {
   const [signInHref, setSignInHref] = useState("");
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
+  const [withdrawNotice, setWithdrawNotice] = useState("");
   const [shareLink, setShareLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [rosterPage, setRosterPage] = useState(0);
@@ -66,6 +71,7 @@ export default function TournamentDetail({ id }: { id: string }) {
   const [refresh, setRefresh] = useState(0);
   const openingRef = useRef(false);
   const joiningRef = useRef(false);
+  const withdrawingRef = useRef(false);
 
   function inviteCode() {
     const token = new URLSearchParams(window.location.hash.slice(1)).get("join");
@@ -133,7 +139,7 @@ export default function TournamentDetail({ id }: { id: string }) {
           return;
         }
         if (error) throw new Error("โหลดรายละเอียดการแข่งขันไม่สำเร็จ");
-        if (!data) throw new Error("ไม่พบการแข่งขัน หรือต้องใช้ลิงก์เชิญจากผู้จัด");
+        if (!data) throw new Error(unavailableMessage);
         if (!cancelled) {
           setTournament(data as Tournament);
           setRegistrationInstalled(true);
@@ -237,6 +243,8 @@ export default function TournamentDetail({ id }: { id: string }) {
     joiningRef.current = true;
     setJoining(true);
     setJoinError("");
+    setWithdrawNotice("");
+    setWithdrawError("");
     setSuccess("");
     try {
       const { data, error } = await supabase.rpc("join_golf_tournament", {
@@ -264,6 +272,41 @@ export default function TournamentDetail({ id }: { id: string }) {
     }
   }
 
+  async function withdrawTournament() {
+    if (!registrationInstalled || !tournament?.registered || !tournament.registration_available ||
+        !confirmWithdraw || withdrawingRef.current) return;
+    withdrawingRef.current = true;
+    setWithdrawing(true);
+    setWithdrawError("");
+    setSuccess("");
+    try {
+      const { data, error } = await supabase.rpc("withdraw_golf_tournament", { p_tournament_id: id });
+      if (error || !["withdrawn", "not_registered"].includes(data)) {
+        const messages: Record<string, string> = {
+          REGISTRATION_CLOSED: "ปิดรับสมัครแล้ว จึงถอนสมัครไม่ได้",
+          NOT_AUTHORIZED: "กรุณาเข้าสู่ระบบอีกครั้งก่อนถอนสมัคร",
+        };
+        setWithdrawError(error?.code === "PGRST202"
+          ? "ฐานข้อมูลนี้ยังไม่ได้ติดตั้งระบบถอนสมัคร"
+          : messages[error?.message ?? ""] ?? "ถอนสมัครไม่สำเร็จ กรุณาลองใหม่");
+        if (error?.message === "REGISTRATION_CLOSED") {
+          setConfirmWithdraw(false);
+          setRefresh((current) => current + 1);
+        }
+        return;
+      }
+      setConfirmWithdraw(false);
+      setRosterPage(0);
+      setWithdrawNotice(data === "withdrawn" ? "ถอนสมัครแล้ว คืนที่ว่างให้ผู้สมัครคนอื่นแล้ว" : "บัญชีนี้ไม่ได้อยู่ในรายชื่อผู้สมัครแล้ว");
+      setRefresh((current) => current + 1);
+    } catch {
+      setWithdrawError("เชื่อมต่อไม่สำเร็จ กรุณาโหลดรายละเอียดใหม่เพื่อตรวจสถานะ");
+    } finally {
+      withdrawingRef.current = false;
+      setWithdrawing(false);
+    }
+  }
+
   async function copyInvitation() {
     if (!tournament || !owner || !tournament.registration_available) return;
     const code = tournament.owner_invite_code;
@@ -280,9 +323,12 @@ export default function TournamentDetail({ id }: { id: string }) {
   }
 
   function reload() {
+    if (withdrawingRef.current) return;
     setConfirm(false);
+    setConfirmWithdraw(false);
     setOpenError("");
     setJoinError("");
+    setWithdrawError("");
     setRefresh((current) => current + 1);
   }
 
@@ -293,11 +339,14 @@ export default function TournamentDetail({ id }: { id: string }) {
           ← ทัวร์นาเมนต์
         </Link>
 
+        {withdrawNotice && <p role="status" className="rounded-2xl bg-green-100 p-4 text-sm font-bold">{withdrawNotice}</p>}
         {loading ? (
           <p role="status" className="rounded-2xl bg-white p-4">กำลังโหลดการแข่งขัน...</p>
         ) : !tournament ? (
           <section className="rounded-2xl bg-white p-4">
-            <p role="alert" className="text-red-800">{loadError}</p>
+            {withdrawNotice && loadError === unavailableMessage ? (
+              <p className="text-gray-700">ถ้าต้องการดูรายการส่วนตัวอีกครั้ง ให้เปิดจากลิงก์เชิญเดิม</p>
+            ) : <p role="alert" className="text-red-800">{loadError}</p>}
             {signInHref ? (
               <a className="mt-3 inline-block font-semibold underline" href={signInHref}>เข้าสู่ระบบ</a>
             ) : (
@@ -368,7 +417,25 @@ export default function TournamentDetail({ id }: { id: string }) {
                   </p>
                 </div>
                 {tournament.registered ? (
-                  <p className="rounded-2xl bg-green-100 p-3 text-sm font-bold">✓ คุณสมัครแล้ว</p>
+                  <>
+                    <p className="rounded-2xl bg-green-100 p-3 text-sm font-bold">✓ คุณสมัครแล้ว</p>
+                    {tournament.registration_available && (confirmWithdraw ? (
+                      <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50 p-3">
+                        <p className="text-sm font-semibold">ที่ว่างจะเปิดให้คนอื่นสมัครทันที หากเปลี่ยนใจ จะสมัครใหม่ได้เมื่อยังเปิดรับและมีที่ว่าง</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button type="button" disabled={withdrawing} onClick={() => { setConfirmWithdraw(false); setWithdrawError(""); }}
+                            className="rounded-xl border border-green-200 bg-white p-3 text-sm font-bold">เก็บที่ไว้</button>
+                          <button type="button" disabled={withdrawing} onClick={withdrawTournament}
+                            className="rounded-xl bg-red-800 p-3 text-sm font-bold text-white disabled:opacity-60">
+                            {withdrawing ? "กำลังถอน..." : "ยืนยันถอนสมัคร"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={() => { setWithdrawError(""); setConfirmWithdraw(true); }}
+                        className="w-full rounded-xl border border-red-300 px-3 py-2 text-sm font-bold text-red-800">ถอนสมัคร</button>
+                    ))}
+                  </>
                 ) : !tournament.registration_available ? (
                   <p className="text-sm text-gray-700">รายการนี้ไม่เปิดรับสมัครแล้ว</p>
                 ) : isFull ? (
@@ -382,6 +449,7 @@ export default function TournamentDetail({ id }: { id: string }) {
                     <p className="text-xs text-gray-600">สมัคร 1 คนต่อบัญชี ปุ่มนี้ไม่เรียกเก็บเงิน</p>
                   </>
                 )}
+                {withdrawError && <p role="alert" className="text-sm text-red-800">{withdrawError}</p>}
                 {joinError && <p role="alert" className="text-sm text-red-800">{joinError}</p>}
                 {owner && tournament.registration_available && (tournament.visibility === "public" || tournament.owner_invite_code) && (
                   <div className="space-y-2 border-t border-green-100 pt-3">
