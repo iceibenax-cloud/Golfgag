@@ -527,7 +527,7 @@ export default function TournamentDetail({ id }: { id: string }) {
                     {!checkIn.can_check_in && <p className="mt-1 text-xs text-gray-700">แก้สถานะเช็กอินได้เฉพาะวันแข่งตามเวลาไทย ก่อนจบการแข่งขัน</p>}
                   </div>
                 )}
-                {checkInError && <p role="alert" className="text-sm text-red-800">{checkInError}</p>
+                {checkInError && <p role="alert" className="text-sm text-red-800">{checkInError}</p>}
                 {rosterState === "loading" || rosterState === "idle" ? (
                   <p role="status" className="text-sm text-gray-700">กำลังโหลดรายชื่อ...</p>
                 ) : rosterState === "error" ? (
