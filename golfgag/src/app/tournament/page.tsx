@@ -187,7 +187,9 @@ export default function TournamentPage() {
       >
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-bold text-[#24452f]">
-            {item.tournament_name}
+            <Link href={`/tournament/${item.id}`} className="underline-offset-4 hover:underline">
+              {item.tournament_name}
+            </Link>
           </h3>
 
           <span className="rounded-full bg-green-100 px-3 py-1 text-xs text-green-800">
@@ -210,6 +212,13 @@ export default function TournamentPage() {
           {" • "}
           {item.competition_format.replace(/_/g, " ")}
         </p>
+
+        <Link
+          href={`/tournament/${item.id}`}
+          className="mt-3 inline-flex rounded-xl border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-800"
+        >
+          ดูรายละเอียด
+        </Link>
 
         {item.created_by === currentUserId &&
           item.status === "draft" && (
