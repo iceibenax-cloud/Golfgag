@@ -23,7 +23,10 @@ export default function LoginPage() {
     if (error) {
       setMessage(error.message);
     } else {
-      window.location.href = "/";
+      const returnPath = new URLSearchParams(window.location.hash.slice(1)).get("return");
+      // Only the tournament invite flow can set a post-login destination.
+      const allowed = /^\/tournament\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:#join=[0-9a-f]{12})?$/i;
+      window.location.href = returnPath && allowed.test(returnPath) ? returnPath : "/";
     }
 
     setLoading(false);
