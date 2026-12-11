@@ -29,7 +29,9 @@ type Tournament = {
 };
 type Layout = { play_order: number; layout_name: string; hole_count: number };
 
-type Registrant = { display_name: string; registered_at: string };
+type Registrant = { display_name: string; registered_at: string; check_in_key?: string; checked_in_at?: string | null };
+type CheckInCounts = { registered_count: number; checked_in_count: number };
+type CheckInRoster = CheckInCounts & { can_check_in: boolean; registrants: Registrant[] };
 const pageSize = 30;
 const detailColumns = "id,tournament_name,tournament_date,tee_off_time,description,golf_course_id,competition_type,competition_format,scoring_method,max_players,entry_fee,registration_deadline,visibility,status,created_by,updated_at";
 const statusLabels: Record<string, string> = {
@@ -61,6 +63,9 @@ export default function TournamentDetail({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   const [rosterPage, setRosterPage] = useState(0);
   const [roster, setRoster] = useState<Registrant[]>([]);
+  const [checkIn, setCheckIn] = useState<(CheckInCounts & { can_check_in: boolean }) | null>(null);
+  const [busyCheckIn, setBusyCheckIn] = useState<string | null>(null);
+  const [checkInError, setCheckInError] = useState("");
   const [rosterState, setRosterState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -72,6 +77,7 @@ export default function TournamentDetail({ id }: { id: string }) {
   const openingRef = useRef(false);
   const joiningRef = useRef(false);
   const withdrawingRef = useRef(false);
+  const checkInRef = useRef(false);
 
   function inviteCode() {
     const token = new URLSearchParams(window.location.hash.slice(1)).get("join");
@@ -171,20 +177,26 @@ export default function TournamentDetail({ id }: { id: string }) {
     async function loadRoster() {
       setRosterState("loading");
       try {
-        const { data, error } = await supabase.rpc("list_golf_tournament_registrants", {
-          p_tournament_id: id,
-          p_offset: rosterPage * pageSize,
-        });
+        const args = { p_tournament_id: id, p_offset: rosterPage * pageSize };
+        const result = await supabase.rpc("get_golf_tournament_check_in", args);
         if (!current) return;
-        if (error) {
-          setRoster([]);
-          setRosterState("error");
-          return;
+        if (result.error?.code === "PGRST202") {
+          // The older roster still works if the check-in migration is not installed yet.
+          const legacy = await supabase.rpc("list_golf_tournament_registrants", args);
+          if (!current) return;
+          if (legacy.error) throw legacy.error;
+          setCheckIn(null);
+          setRoster((legacy.data ?? []) as Registrant[]);
+        } else {
+          if (result.error || !result.data) throw result.error ?? new Error("Missing roster");
+          const { registrants, ...counts } = result.data as CheckInRoster;
+          setCheckIn(counts);
+          setRoster(registrants);
         }
-        setRoster((data ?? []) as Registrant[]);
         setRosterState("done");
       } catch {
         if (!current) return;
+        setCheckIn(null);
         setRoster([]);
         setRosterState("error");
       }
@@ -307,6 +319,42 @@ export default function TournamentDetail({ id }: { id: string }) {
     }
   }
 
+  async function toggleCheckIn(entry: Registrant) {
+    if (!rosterVisible || !checkIn?.can_check_in || !entry.check_in_key || checkInRef.current) return;
+    const key = entry.check_in_key;
+    checkInRef.current = true;
+    setBusyCheckIn(key);
+    setCheckInError("");
+    try {
+      const { data, error } = await supabase.rpc("set_golf_tournament_check_in", {
+        p_tournament_id: id, p_check_in_key: key, p_checked_in: !entry.checked_in_at,
+      });
+      if (error || !data) {
+        const messages: Record<string, string> = {
+          CHECK_IN_CLOSED: "ตอนนี้ไม่สามารถเช็กอินได้ กรุณาอัปเดตรายชื่อ",
+          REGISTRANT_NOT_FOUND: "ไม่พบผู้สมัครคนนี้แล้ว กรุณาอัปเดตรายชื่อ",
+          NOT_AUTHORIZED: "บัญชีนี้ไม่มีสิทธิ์จัดการเช็กอิน",
+        };
+        if (error?.message === "CHECK_IN_CLOSED") {
+          setCheckIn((current) => current ? { ...current, can_check_in: false } : null);
+        }
+        setCheckInError(messages[error?.message ?? ""] ?? "บันทึกเช็กอินไม่สำเร็จ กรุณาอัปเดตรายชื่อแล้วลองใหม่");
+        return;
+      }
+      const result = data as CheckInCounts & { checked_in_at: string | null };
+      setRoster((current) => current.map((row) => row.check_in_key === key
+        ? { ...row, checked_in_at: result.checked_in_at } : row));
+      setCheckIn((current) => current ? {
+        ...current, checked_in_count: result.checked_in_count, registered_count: result.registered_count,
+      } : null);
+    } catch {
+      setCheckInError("เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตรายชื่อเพื่อตรวจสถานะ");
+    } finally {
+      checkInRef.current = false;
+      setBusyCheckIn(null);
+    }
+  }
+
   async function copyInvitation() {
     if (!tournament || !owner || !tournament.registration_available) return;
     const code = tournament.owner_invite_code;
@@ -323,7 +371,9 @@ export default function TournamentDetail({ id }: { id: string }) {
   }
 
   function reload() {
-    if (withdrawingRef.current) return;
+    if (withdrawingRef.current || checkInRef.current) return;
+    setCheckInError("");
+    setRosterPage(0);
     setConfirm(false);
     setConfirmWithdraw(false);
     setOpenError("");
@@ -469,8 +519,15 @@ export default function TournamentDetail({ id }: { id: string }) {
               <section aria-label="รายชื่อผู้สมัครสำหรับผู้จัด" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="font-bold">รายชื่อผู้สมัคร</h2>
-                  <button type="button" onClick={reload} className="text-sm font-semibold underline">อัปเดตรายชื่อ</button>
+                  <button type="button" disabled={busyCheckIn !== null} onClick={reload} className="text-sm font-semibold underline disabled:opacity-60">อัปเดตรายชื่อ</button>
                 </div>
+                {checkIn && (
+                  <div className="rounded-xl bg-green-50 p-3">
+                    <p aria-live="polite" className="text-sm font-bold">เช็กอินแล้ว {checkIn.checked_in_count}/{checkIn.registered_count} คน</p>
+                    {!checkIn.can_check_in && <p className="mt-1 text-xs text-gray-700">แก้สถานะเช็กอินได้เฉพาะวันแข่งตามเวลาไทย ก่อนจบการแข่งขัน</p>}
+                  </div>
+                )}
+                {checkInError && <p role="alert" className="text-sm text-red-800">{checkInError}</p>
                 {rosterState === "loading" || rosterState === "idle" ? (
                   <p role="status" className="text-sm text-gray-700">กำลังโหลดรายชื่อ...</p>
                 ) : rosterState === "error" ? (
@@ -480,17 +537,29 @@ export default function TournamentDetail({ id }: { id: string }) {
                 ) : (
                   <ol start={rosterPage * pageSize + 1} className="list-decimal space-y-2 pl-5 text-sm">
                     {roster.map((entry, index) => (
-                      <li key={rosterPage * pageSize + index} className="border-b border-green-100 pb-2">
-                        <span className="break-words font-semibold">{entry.display_name}</span>
-                        <span className="block text-xs text-gray-600">{deadlineFormat.format(new Date(entry.registered_at))}</span>
+                      <li key={entry.check_in_key ?? rosterPage * pageSize + index} className="border-b border-green-100 pb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="break-words font-semibold">{entry.display_name}</span>
+                            <span className="block text-xs text-gray-600">{deadlineFormat.format(new Date(entry.registered_at))}</span>
+                            {entry.checked_in_at && <span className="block text-xs font-semibold text-green-800">✓ เช็กอินแล้ว</span>}
+                          </div>
+                          {checkIn?.can_check_in && entry.check_in_key && (
+                            <button type="button" disabled={busyCheckIn !== null} onClick={() => toggleCheckIn(entry)}
+                              aria-label={(entry.checked_in_at ? "ยกเลิกเช็กอิน " : "มาถึงแล้ว ") + entry.display_name}
+                              className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold text-green-900 disabled:opacity-60">
+                              {busyCheckIn === entry.check_in_key ? "กำลังบันทึก..." : entry.checked_in_at ? "ยกเลิกเช็กอิน" : "มาถึงแล้ว"}
+                            </button>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ol>
                 )}
                 <div className="flex justify-between gap-2 text-sm">
-                  {rosterPage > 0 && <button type="button" className="font-semibold underline" onClick={() => setRosterPage((page) => page - 1)}>ก่อนหน้า</button>}
-                  {rosterState === "done" && (rosterPage + 1) * pageSize < tournament.registered_count && (
-                    <button type="button" className="ml-auto font-semibold underline" onClick={() => setRosterPage((page) => page + 1)}>ถัดไป</button>
+                  {rosterPage > 0 && <button type="button" disabled={busyCheckIn !== null} className="font-semibold underline disabled:opacity-60" onClick={() => { setCheckInError(""); setRosterPage((page) => page - 1); }}>ก่อนหน้า</button>}
+                  {rosterState === "done" && (rosterPage + 1) * pageSize < (checkIn?.registered_count ?? tournament.registered_count) && (
+                    <button type="button" disabled={busyCheckIn !== null} className="ml-auto font-semibold underline" onClick={() => { setCheckInError(""); setRosterPage((page) => page + 1); }}>ถัดไป</button>
                   )}
                 </div>
               </section>
