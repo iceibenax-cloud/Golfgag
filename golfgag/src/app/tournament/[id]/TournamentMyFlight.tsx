@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-type Flight = { flight_number: number; players: { nickname: string; is_me: boolean }[] };
+type Flight = { flight_number: number; tee_time?: string | null; start_hole?: number | null; players: { nickname: string; is_me: boolean }[] };
 
 export default function TournamentMyFlight({ id }: { id: string }) {
   const [flight, setFlight] = useState<Flight | null>(null);
@@ -48,6 +48,12 @@ export default function TournamentMyFlight({ id }: { id: string }) {
         : (
           <div className="rounded-xl bg-green-50 p-3">
             <p className="mb-2 text-sm font-bold">ก๊วน {flight.flight_number}</p>
+            {(flight.tee_time || flight.start_hole) && (
+              <dl className="mb-3 space-y-1 border-b border-green-100 pb-2 text-sm">
+                {flight.tee_time && <div><dt className="inline font-semibold">เวลาออกรอบ:</dt> <dd className="inline">{flight.tee_time} น. (เวลาไทย)</dd></div>}
+                {flight.start_hole && <div><dt className="inline font-semibold">หลุมเริ่ม:</dt> <dd className="inline">หลุม {flight.start_hole}</dd></div>}
+              </dl>
+            )}
             <ul className="space-y-1 text-sm">
               {flight.players.map((player, index) => (
                 <li key={index} className="break-words">{player.nickname}{player.is_me ? " (คุณ)" : ""}</li>
