@@ -102,7 +102,8 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
     }
   }
 
-  async function save(clear = false) {
+  async function save(action: "stay" | "next" | "clear") {
+    const clear = action === "clear";
     if (!round?.can_score || !round.strokes || stale || busy.current) return;
     const expected = round.strokes[hole - 1] ?? null;
     const value = clear ? null : Number(input);
@@ -123,8 +124,24 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
       }
       const result = data as StrokeRound;
       setRound(result);
+      const savedMessage = "บันทึกสกอร์หลุม " + hole + " แล้ว";
+      if (action === "next" && result.strokes) {
+        const nextAfterCurrent = result.strokes.findIndex((score, index) => index >= hole && score === null);
+        const next = nextAfterCurrent >= 0 ? nextAfterCurrent : result.strokes.indexOf(null);
+        if (next >= 0 && next !== hole - 1) {
+          setHole(next + 1);
+          setInput("");
+          setNotice(savedMessage + " · ไปหลุม " + (next + 1));
+          return;
+        }
+        if (next === -1) {
+          setInput(value === null ? "" : String(value));
+          setNotice(savedMessage + " · กรอกครบทุกหลุมแล้ว");
+          return;
+        }
+      }
       setInput(value === null ? "" : String(value));
-      setNotice(clear ? "ลบสกอร์หลุมนี้แล้ว" : "บันทึกสกอร์หลุม " + hole + " แล้ว");
+      setNotice(clear ? "ลบสกอร์หลุมนี้แล้ว" : savedMessage);
     } catch {
       setStale(true);
       setError("เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตสกอร์ก่อนลองใหม่");
@@ -169,13 +186,15 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
                 </div>
                 <p className="text-sm font-bold">หลุม {hole} · พาร์ {round.pars[hole-1]}</p>
                 {round.can_score && (
-                  <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void save(); }}>
+                  <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void save("next"); }}>
                     <label className="space-y-1 text-sm">จำนวนสโตรก
                       <input aria-label="จำนวนสโตรก" type="number" inputMode="numeric" min={1} max={30} step={1} required value={input}
                         disabled={pending || stale} onChange={e => setInput(e.target.value)} className="block min-h-11 w-24 rounded-lg border border-green-200 bg-white px-2" />
                     </label>
-                    <button type="submit" disabled={pending || stale} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">บันทึกสกอร์</button>
-                    {round.strokes[hole-1] != null && <button type="button" onClick={() => save(true)} disabled={pending || stale}
+                    <button type="submit" disabled={pending || stale} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">{pending ? "กำลังบันทึก..." : "บันทึกแล้วไปต่อ"}</button>
+                    <button type="button" onClick={() => save("stay")} disabled={pending || stale}
+                      className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold text-green-900 disabled:opacity-50">บันทึกหลุมนี้</button>
+                    {round.strokes[hole-1] != null && <button type="button" onClick={() => save("clear")} disabled={pending || stale}
                       className="min-h-11 px-2 text-sm font-semibold text-red-800 underline disabled:opacity-50">ลบสกอร์หลุมนี้</button>}
                   </form>
                 )}
