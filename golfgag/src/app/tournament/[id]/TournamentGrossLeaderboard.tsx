@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { grossResultsCsv, grossResultsFilename, type GrossExport } from "./grossResultsCsv";
 
 type Row = { place: number | null; gross: number | null; nickname: string; holes_played: number; is_me: boolean };
 type Leaderboard = {
@@ -17,6 +18,9 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [working, setWorking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [download, setDownload] = useState<{ href: string; filename: string; refreshAt: number } | null>(null);
+  const exportBusy = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
@@ -45,8 +49,35 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
     return () => { active = false; };
   }, [id, refresh, page, revision]);
 
+  useEffect(() => {
+    return () => { if (download) URL.revokeObjectURL(download.href); };
+  }, [download]);
+
+  async function exportResults() {
+    if (!owner || !data?.final || exportBusy.current) return;
+    exportBusy.current = true;
+    setExporting(true);
+    setDownload(null);
+    setError("");
+    try {
+      const { data, error } = await supabase.rpc("export_golf_tournament_gross_results", { p_tournament_id: id });
+      if (error || !data) {
+        setError(error?.message === "RESULTS_NOT_READY" ? "ต้องปิดรอบก่อนดาวน์โหลดผล" : "เตรียมไฟล์ไม่สำเร็จ กรุณาลองใหม่");
+        return;
+      }
+      const report = data as GrossExport;
+      const href = URL.createObjectURL(new Blob([grossResultsCsv(report)], { type: "text/csv;charset=utf-8" }));
+      setDownload({ href, filename: grossResultsFilename(report), refreshAt: refresh });
+    } catch {
+      setError("เตรียมไฟล์ไม่สำเร็จ กรุณาลองใหม่");
+    } finally {
+      exportBusy.current = false;
+      setExporting(false);
+    }
+  }
+
   function jump(n: number) {
-    setError(""); setNotice(""); setState("loading");
+    setError(""); setNotice(""); setState("loading"); setDownload(null);
     if (page === n) setRevision(v => v + 1);
     else setPage(n);
   }
@@ -60,7 +91,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
       : "ซ่อนอันดับจากผู้เล่น? สกอร์ที่บันทึกไว้จะไม่หาย";
     if (!window.confirm(message)) return;
     busy.current = true;
-    setWorking(true); setError(""); setNotice("");
+    setWorking(true); setError(""); setNotice(""); setDownload(null);
     try {
       const { data, error } = await supabase.rpc("set_golf_tournament_gross_results_publication", {
         p_tournament_id: id, p_publish: on,
@@ -125,6 +156,16 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
             {owner && (
               <div className="space-y-2 border-t border-green-100 pt-3">
                 <p className="text-xs text-gray-600">{data.published ? "ผู้เล่นในรอบนี้ดูผลได้แล้ว" : "ตอนนี้เฉพาะผู้จัดที่เห็นอันดับ"}</p>
+                {data.final && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <button type="button" disabled={working || exporting} onClick={exportResults}
+                      className="min-h-11 rounded-xl border border-green-200 px-3 font-bold disabled:opacity-50">
+                      {exporting ? "กำลังเตรียมไฟล์..." : download?.refreshAt === refresh ? "สร้างไฟล์ผลใหม่" : "เตรียมไฟล์สำหรับ Excel"}
+                    </button>
+                    {download?.refreshAt === refresh && <a href={download.href} download={download.filename}
+                      className="inline-flex min-h-11 items-center rounded-xl bg-green-800 px-3 font-bold text-white">ดาวน์โหลด CSV</a>}
+                  </div>
+                )}
                 {data.published ? <button type="button" disabled={working} onClick={() => publish(false)}
                   className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">ซ่อนประกาศผล</button>
                   : data.final && <button type="button" disabled={working || !data.can_publish} onClick={() => publish(true)}
