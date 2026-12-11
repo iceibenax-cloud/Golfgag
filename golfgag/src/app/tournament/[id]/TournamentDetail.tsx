@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import TournamentPairings from "./TournamentPairings";
 import TournamentMyFlight from "./TournamentMyFlight";
 import TournamentStrokeRound from "./TournamentStrokeRound";
+import TournamentGrossLeaderboard from "./TournamentGrossLeaderboard";
 
 type Tournament = {
   id: string;
@@ -588,6 +589,11 @@ export default function TournamentDetail({ id }: { id: string }) {
               setTournament(current => current ? { ...current, status, registration_available: false } : null);
               setRefresh(current => current + 1);
             }} />
+          )}
+        {registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
+          (owner ? tournament.status === "in_progress" || tournament.status === "completed" : tournament.status === "completed") &&
+          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
+            <TournamentGrossLeaderboard key={id} id={id} owner={owner} refresh={refresh} />
           )}
         {rosterVisible && tournament?.id === id && checkIn && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">
