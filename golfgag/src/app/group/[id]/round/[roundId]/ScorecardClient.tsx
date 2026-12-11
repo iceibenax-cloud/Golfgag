@@ -140,173 +140,152 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     setLoading(true);
     setMessage("");
 
-    const { data: authData } = await supabase.auth.getUser();
-    const userId = authData.user?.id;
-
-    const { data: groupData } = await supabase
-      .from("golf_groups")
-      .select("owner_id")
-      .eq("id", groupId)
-      .maybeSingle();
-
-    setIsOwner(Boolean(userId && groupData?.owner_id === userId));
-
-    const { data: roundData, error: roundError } = await supabase
-      .from("golf_rounds")
-      .select(
-        "id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by, course_revision, golf_course_id"
-      )
-      .eq("id", roundId)
-      .maybeSingle();
-
-    if (roundError) {
-      setMessage(`โหลดข้อมูลรอบไม่สำเร็จ: ${roundError.message}`);
-      setLoading(false);
-      return;
+    function fail(message: string) {
+      setStaleCourse(true);
+      setMessage(message);
+      return false;
     }
 
-    if (!roundData) {
-      setMessage("ไม่พบข้อมูลรอบกอล์ฟนี้ในระบบ");
-      setLoading(false);
-      return;
-    }
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (!authData?.user) {
+        const signInRequired =
+          !authError || authError.name === "AuthSessionMissingError" ||
+          authError.status === 401 || authError.status === 403;
+        return fail(signInRequired
+          ? "กรุณาเข้าสู่ระบบ Golfgag แล้วเปิดรอบเดิมอีกครั้ง"
+          : "ตรวจสอบบัญชีไม่สำเร็จ ลองกด Update อีกครั้ง");
+      }
+      if (authError) return fail("ตรวจสอบบัญชีไม่สำเร็จ ลองกด Update อีกครั้ง");
 
-    setRound(roundData as RoundData);
-    setCanChangeCourse(Boolean(userId && roundData.group_id === groupId && (groupData?.owner_id === userId || roundData.created_by === userId)));
-    setCanManagePlayers(
-  Boolean(
-    userId &&
-    roundData.group_id === groupId &&
-    roundData.round_type === "group" &&
-    (
-      groupData?.owner_id === userId ||
-      roundData.created_by === userId
-    )
-  )
-);
+      const userId = authData.user.id;
+      const { data: roundData, error: roundError } = await supabase
+        .from("golf_rounds")
+        .select("id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by, course_revision, golf_course_id")
+        .eq("id", roundId)
+        .eq("group_id", groupId)
+        .maybeSingle();
 
-    const { data: playerData } = await supabase
-      .from("golf_round_players")
-      .select("id, user_id, member_name")
-      .eq("round_id", roundId)
-      .order("joined_at", { ascending: true });
+      if (roundError) return fail("โหลดข้อมูลรอบไม่สำเร็จ ลองกด Update อีกครั้ง");
+      if (!roundData) {
+        return fail("บัญชีนี้เปิดรอบนี้ไม่ได้ หรือรอบไม่อยู่แล้ว กรุณาเปิดจากเมนูก๊วนของฉันด้วยบัญชีสมาชิก");
+      }
 
-    const allPlayers = (playerData || []) as Player[];
-    const visiblePlayers =
-      roundData.round_type === "solo" && userId
-        ? allPlayers.filter((p) => p.user_id === userId)
+      const [
+        { data: groupData, error: groupError },
+        { data: playerData, error: playersError },
+        { data: nameData, error: nameError },
+        { data: layoutData, error: layoutError },
+        { data: scoreData, error: scoresError },
+      ] = await Promise.all([
+        supabase.from("golf_groups").select("owner_id").eq("id", groupId).maybeSingle(),
+        supabase.from("golf_round_players").select("id, user_id, member_name")
+          .eq("round_id", roundId).order("joined_at", { ascending: true }),
+        supabase.rpc("get_group_player_names", { p_group_id: groupId }),
+        supabase.from("golf_round_layouts")
+          .select("play_order, golf_course_layouts (id, layout_name, hole_count, hole_pars)")
+          .eq("round_id", roundId).order("play_order", { ascending: true }),
+        supabase.from("golf_round_scores").select("player_id, hole_number, strokes")
+          .eq("round_id", roundId),
+      ]);
+
+      if (groupError || !groupData || playersError || layoutError || scoresError) {
+        return fail("โหลดข้อมูลล่าสุดไม่สำเร็จ คะแนนบนหน้านี้ยังไม่ได้อัปเดต");
+      }
+      if (nameError) console.warn("โหลดชื่อเล่นไม่สำเร็จ:", nameError.message);
+
+      const allPlayers = (playerData || []) as Player[];
+      const visiblePlayers = roundData.round_type === "solo"
+        ? allPlayers.filter((player) => player.user_id === userId)
         : allPlayers;
+      const nameMap = new Map<string, GroupPlayerName>(
+        ((nameData || []) as GroupPlayerName[]).map((item) => [item.user_id, item])
+      );
+      const nextPlayers = visiblePlayers.map((player) => {
+        const info = nameMap.get(player.user_id || "");
+        return {
+          ...player,
+          nickname: info?.nickname ?? null,
+          full_name: info?.full_name || player.member_name,
+        };
+      });
 
-    const { data: nameData, error: nameError } =
-  await supabase.rpc("get_group_player_names", {
-    p_group_id: groupId,
-  });
+      const generatedHoles: Hole[] = [];
+      const slots: {order:number; layout:LayoutData; start:number}[] = [];
 
-if (nameError) {
-  console.warn("โหลดชื่อเล่นไม่สำเร็จ:", nameError.message);
-}
+      if (layoutData && layoutData.length > 0) {
+        let holeNumber = 1;
 
-const nameMap = new Map<string, GroupPlayerName>();
+        for (const item of layoutData as any[]) {
+          const layout = Array.isArray(item.golf_course_layouts)
+            ? item.golf_course_layouts[0]
+            : item.golf_course_layouts;
 
-for (const item of (nameData || []) as GroupPlayerName[]) {
-  nameMap.set(item.user_id, item);
-}
+          if (!layout) continue;
 
-setPlayers(
-  visiblePlayers.map((player) => {
-    const info = nameMap.get(player.user_id || "");
+          const layoutInfo = layout as LayoutData;
+          slots.push({order:item.play_order, layout:layoutInfo, start:holeNumber});
 
-    return {
-      ...player,
-      nickname: info?.nickname ?? null,
-      full_name: info?.full_name || player.member_name,
-    };
-  })
-);
+          for (let i = 1; i <= layoutInfo.hole_count; i++) {
+            generatedHoles.push({
+              number: holeNumber,
+              layoutId: layoutInfo.id,
+              layoutName: layoutInfo.layout_name,
+              localNumber: i,
+              par: Number(layoutInfo.hole_pars?.[i - 1] ?? 4),
+            });
 
-    const { data: layoutData } = await supabase
-      .from("golf_round_layouts")
-      .select(`
-        play_order,
-        golf_course_layouts (
-          id,
-          layout_name,
-          hole_count,
-          hole_pars
-        )
-      `)
-      .eq("round_id", roundId)
-      .order("play_order", { ascending: true });
-
-    const generatedHoles: Hole[] = [];
-    const slots: {order:number; layout:LayoutData; start:number}[] = [];
-
-    if (layoutData && layoutData.length > 0) {
-      let holeNumber = 1;
-
-      for (const item of layoutData as any[]) {
-        const layout = Array.isArray(item.golf_course_layouts)
-          ? item.golf_course_layouts[0]
-          : item.golf_course_layouts;
-
-        if (!layout) continue;
-
-        const layoutInfo = layout as LayoutData;
-        slots.push({order:item.play_order, layout:layoutInfo, start:holeNumber});
-
-        for (let i = 1; i <= layoutInfo.hole_count; i++) {
-          generatedHoles.push({
-            number: holeNumber,
-            layoutId: layoutInfo.id,
-            layoutName: layoutInfo.layout_name,
-            localNumber: i,
-            par: Number(layoutInfo.hole_pars?.[i - 1] ?? 4),
-          });
-
-          holeNumber++;
+            holeNumber++;
+          }
         }
       }
-    }
 
-    if (generatedHoles.length === 0) {
-      for (let i = 1; i <= Number(roundData.hole_count || 18); i++) {
-        generatedHoles.push({
-          number: i,
-          layoutId: null,
-          layoutName: "",
-          localNumber: i,
-          par: 4,
-        });
+      if (generatedHoles.length === 0) {
+        for (let i = 1; i <= Number(roundData.hole_count || 18); i++) {
+          generatedHoles.push({
+            number: i,
+            layoutId: null,
+            layoutName: "",
+            localNumber: i,
+            par: 4,
+          });
+        }
       }
-    }
 
-    setHoles(generatedHoles);
-    setEditingPars(generatedHoles.map((hole) => hole.par));
+      const scoreMap: Record<string, string> = {};
 
-    const { data: scoreData } = await supabase
-      .from("golf_round_scores")
-      .select("player_id, hole_number, strokes")
-      .eq("round_id", roundId);
+      (scoreData || []).forEach((score) => {
+        scoreMap[`${score.player_id}-${score.hole_number}`] =
+          score.strokes === null ? "" : String(score.strokes);
+      });
 
-    const scoreMap: Record<string, string> = {};
+      const { data: check, error: checkError } = await supabase
+        .from("golf_rounds").select("course_revision")
+        .eq("id", roundId).eq("group_id", groupId).maybeSingle();
+      if (checkError || !check || check.course_revision !== roundData.course_revision) {
+        return fail("ข้อมูล Course เปลี่ยนหรือโหลดไม่ครบ กรุณากด Update อีกครั้ง");
+      }
 
-    (scoreData || []).forEach((score) => {
-      scoreMap[`${score.player_id}-${score.hole_number}`] =
-        score.strokes === null ? "" : String(score.strokes);
-    });
-
-    const {data: check, error: checkError} = await supabase.from("golf_rounds").select("course_revision").eq("id", roundId).single();
-    if (checkError || check?.course_revision !== roundData.course_revision) {
-      setStaleCourse(true);
-      setMessage("ข้อมูล Course เปลี่ยนหรือโหลดไม่ครบ กรุณาโหลดหน้าใหม่");
+      const owner = groupData.owner_id === userId;
+      const canManage = owner || roundData.created_by === userId;
+      setRound(roundData as RoundData);
+      setIsOwner(owner);
+      setCanChangeCourse(canManage);
+      setCanManagePlayers(canManage && roundData.round_type === "group");
+      setPlayers(nextPlayers);
+      setHoles(generatedHoles);
+      setCurrentHoleIndex((index) => Math.min(index, generatedHoles.length - 1));
+      setEditingPars(generatedHoles.map((hole) => hole.par));
+      setCourseSlots(slots);
+      savedScoresRef.current = { ...scoreMap };
+      setScores(scoreMap);
+      setStaleCourse(false);
+      return true;
+    } catch {
+      return fail("เชื่อมต่อ Golfgag ไม่สำเร็จ คะแนนบนหน้านี้ยังไม่ได้อัปเดต");
+    } finally {
       setLoading(false);
-      return;
     }
-    setCourseSlots(slots);
-    setStaleCourse(false);
-    savedScoresRef.current = { ...scoreMap };
-    setScores(scoreMap);
-    setLoading(false);
   }, [groupId, roundId]);
 
   useEffect(() => {
@@ -349,10 +328,16 @@ setPlayers(
     return Object.keys(scores).some(key => (scores[key] ?? "") !== (savedScoresRef.current[key] ?? ""));
   }
   async function refreshScores() {
-    if (saving || changingCourse || refreshing) return;
+    if (saving || changingCourse || refreshing || savingPlayers || savingPars) return;
     if (hasUnsavedScores() && !window.confirm("โหลดข้อมูลล่าสุดและทิ้งคะแนนที่ยังไม่ได้บันทึก?")) return;
     setRefreshing(true);
-    try { await loadScorecard(); } finally { setRefreshing(false); }
+    try {
+      if (await loadScorecard()) {
+        setMessage("อัปเดตคะแนนล่าสุดแล้ว");
+      }
+    } finally {
+      setRefreshing(false);
+    }
   }
   async function openCourseManager() {
     if (!canChangeCourse || !round?.golf_course_id || staleCourse || saving || refreshing || savingPlayers) return;
@@ -826,6 +811,10 @@ async function saveManagedPlayers() {
         <p className="font-semibold text-red-600">
           {message || "ไม่พบข้อมูลรอบกอล์ฟ"}
         </p>
+        <button type="button" onClick={refreshScores} disabled={refreshing}
+          className="mt-3 rounded-lg border border-green-200 px-4 py-2 text-green-800">
+          ลองโหลดข้อมูลอีกครั้ง
+        </button>
       </main>
     );
   }
