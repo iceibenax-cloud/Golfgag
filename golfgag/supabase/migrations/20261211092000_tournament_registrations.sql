@@ -7,10 +7,13 @@ create table public.golf_tournament_registrations (
   primary key (tournament_id, user_id)
 );
 
+create index golf_tournament_registrations_user_idx
+  on public.golf_tournament_registrations(user_id);
+
 alter table public.golf_tournament_registrations enable row level security;
 revoke all on table public.golf_tournament_registrations from public, anon, authenticated;
 
-create or replace function public.get_golf_tournament_detail(
+create or replace function golfgag_tournament_internal.get_golf_tournament_detail(
   p_tournament_id uuid,
   p_invite_code text default null
 )
@@ -28,7 +31,7 @@ declare
   v_owner boolean;
   v_window_open boolean;
 begin
-  if v_user is null then
+  if v_user is null or coalesce(auth.jwt()->>'is_anonymous', 'false') = 'true' then
     return null;
   end if;
 
@@ -91,7 +94,7 @@ begin
 end;
 $$;
 
-create or replace function public.join_golf_tournament(
+create or replace function golfgag_tournament_internal.join_golf_tournament(
   p_tournament_id uuid,
   p_invite_code text default null
 )
@@ -105,7 +108,7 @@ declare
   v_event public.golf_tournaments%rowtype;
   v_now timestamptz;
 begin
-  if v_user is null then
+  if v_user is null or coalesce(auth.jwt()->>'is_anonymous', 'false') = 'true' then
     raise exception 'NOT_AUTHORIZED' using errcode = '42501';
   end if;
 
@@ -147,7 +150,7 @@ begin
 end;
 $$;
 
-create or replace function public.list_golf_tournament_registrants(
+create or replace function golfgag_tournament_internal.list_golf_tournament_registrants(
   p_tournament_id uuid,
   p_offset integer default 0
 )
@@ -160,7 +163,7 @@ as $$
 declare
   v_user uuid := auth.uid();
 begin
-  if v_user is null or not exists (
+  if v_user is null or coalesce(auth.jwt()->>'is_anonymous', 'false') = 'true' or not exists (
     select 1 from public.golf_tournaments t
     where t.id = p_tournament_id and t.created_by = v_user
   ) then
@@ -179,11 +182,51 @@ begin
 end;
 $$;
 
-revoke all on function public.get_golf_tournament_detail(uuid, text) from public, anon;
-revoke all on function public.join_golf_tournament(uuid, text) from public, anon;
-revoke all on function public.list_golf_tournament_registrants(uuid, integer) from public, anon;
+-- Expose only an invoker wrapper through the Data API.
+create function public.get_golf_tournament_detail(p_tournament_id uuid, p_invite_code text default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select golfgag_tournament_internal.get_golf_tournament_detail(p_tournament_id, p_invite_code);
+$$;
+
+revoke all on function golfgag_tournament_internal.get_golf_tournament_detail(uuid, text) from public, anon, authenticated;
+revoke all on function public.get_golf_tournament_detail(uuid, text) from public, anon, authenticated;
+grant execute on function golfgag_tournament_internal.get_golf_tournament_detail(uuid, text) to authenticated;
 grant execute on function public.get_golf_tournament_detail(uuid, text) to authenticated;
+
+-- Expose only an invoker wrapper through the Data API.
+create function public.join_golf_tournament(p_tournament_id uuid, p_invite_code text default null)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$
+  select golfgag_tournament_internal.join_golf_tournament(p_tournament_id, p_invite_code);
+$$;
+
+revoke all on function golfgag_tournament_internal.join_golf_tournament(uuid, text) from public, anon, authenticated;
+revoke all on function public.join_golf_tournament(uuid, text) from public, anon, authenticated;
+grant execute on function golfgag_tournament_internal.join_golf_tournament(uuid, text) to authenticated;
 grant execute on function public.join_golf_tournament(uuid, text) to authenticated;
+
+-- Expose only an invoker wrapper through the Data API.
+create function public.list_golf_tournament_registrants(p_tournament_id uuid, p_offset integer default 0)
+returns table (display_name text, registered_at timestamptz)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from golfgag_tournament_internal.list_golf_tournament_registrants(p_tournament_id, p_offset);
+$$;
+
+revoke all on function golfgag_tournament_internal.list_golf_tournament_registrants(uuid, integer) from public, anon, authenticated;
+revoke all on function public.list_golf_tournament_registrants(uuid, integer) from public, anon, authenticated;
+grant execute on function golfgag_tournament_internal.list_golf_tournament_registrants(uuid, integer) to authenticated;
 grant execute on function public.list_golf_tournament_registrants(uuid, integer) to authenticated;
 
 commit;

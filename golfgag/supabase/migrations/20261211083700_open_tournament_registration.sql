@@ -1,6 +1,10 @@
 begin;
 
-create or replace function public.open_golf_tournament_registration(
+create schema golfgag_tournament_internal;
+revoke all on schema golfgag_tournament_internal from public, anon, authenticated;
+grant usage on schema golfgag_tournament_internal to authenticated;
+
+create or replace function golfgag_tournament_internal.open_golf_tournament_registration(
   p_tournament_id uuid,
   p_expected_updated_at timestamptz
 )
@@ -15,7 +19,7 @@ declare
   v_tee_off timestamptz;
   v_now timestamptz;
 begin
-  if v_user_id is null then
+  if v_user_id is null or coalesce(auth.jwt()->>'is_anonymous', 'false') = 'true' then
     raise exception 'NOT_AUTHORIZED' using errcode = '42501';
   end if;
 
@@ -58,7 +62,19 @@ begin
 end;
 $$;
 
-revoke all on function public.open_golf_tournament_registration(uuid, timestamptz) from public, anon;
+-- Expose only an invoker wrapper through the Data API.
+create function public.open_golf_tournament_registration(p_tournament_id uuid, p_expected_updated_at timestamptz)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$
+  select golfgag_tournament_internal.open_golf_tournament_registration(p_tournament_id, p_expected_updated_at);
+$$;
+
+revoke all on function golfgag_tournament_internal.open_golf_tournament_registration(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function public.open_golf_tournament_registration(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function golfgag_tournament_internal.open_golf_tournament_registration(uuid, timestamptz) to authenticated;
 grant execute on function public.open_golf_tournament_registration(uuid, timestamptz) to authenticated;
 
 commit;
