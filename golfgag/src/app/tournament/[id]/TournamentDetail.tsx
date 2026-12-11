@@ -7,6 +7,7 @@ import TournamentPairings from "./TournamentPairings";
 import TournamentMyFlight from "./TournamentMyFlight";
 import TournamentStrokeRound from "./TournamentStrokeRound";
 import TournamentGrossLeaderboard from "./TournamentGrossLeaderboard";
+import TournamentScoreReview from "./TournamentScoreReview";
 
 type Tournament = {
   id: string;
@@ -594,6 +595,10 @@ export default function TournamentDetail({ id }: { id: string }) {
           (owner ? tournament.status === "in_progress" || tournament.status === "completed" : tournament.status === "completed") &&
           tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
             <TournamentGrossLeaderboard key={id} id={id} owner={owner} refresh={refresh} />
+          )}
+        {owner && tournament?.id === id && tournament.status === "completed" &&
+          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
+            <TournamentScoreReview key={id} id={id} onAmend={() => setRefresh(v => v + 1)} />
           )}
         {rosterVisible && tournament?.id === id && checkIn && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">
