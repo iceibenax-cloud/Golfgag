@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 type Player = { check_in_key: string; display_name: string; flight_number: number | null };
-type Pairings = { version: string; can_edit: boolean; players: Player[] };
+type Pairings = { version: string; can_edit: boolean; players: Player[]; published_at?: string | null };
 const CAPACITY = 4;
 
 export default function TournamentPairings({ id, refresh }: { id: string; refresh: number }) {
@@ -53,6 +53,9 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
   const changed = saved !== null && players.some((p, i) => p.flight_number !== saved.players[i]?.flight_number);
   const reloadNeeded = stale || Boolean(saved && loadedAt !== refresh);
   const canEdit = Boolean(saved?.can_edit && !reloadNeeded && !loading && !saving);
+  const publicationReady = saved?.published_at !== undefined;
+  const isPublished = Boolean(saved?.published_at);
+  const canPublish = canEdit && !changed && players.length > 0 && players.every(p => p.flight_number !== null);
   const countByFlight = new Map<number, number>();
   for (const p of players) if (p.flight_number !== null) {
     countByFlight.set(p.flight_number, (countByFlight.get(p.flight_number) ?? 0) + 1);
@@ -106,10 +109,51 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
       const result = data as Pairings;
       setSaved(result);
       setPlayers(result.players);
-      setNotice("บันทึกก๊วนแล้ว");
+      setNotice(isPublished && !result.published_at
+        ? "บันทึกก๊วนแล้ว ประกาศเดิมถูกซ่อน กรุณาประกาศใหม่"
+        : "บันทึกก๊วนแล้ว");
     } catch {
       setError("เชื่อมต่อไม่สำเร็จ กรุณาโหลดก๊วนเพื่อตรวจว่าบันทึกแล้วหรือยัง");
       setStale(true);
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function setPublication(publish: boolean) {
+    if (!saved || !publicationReady || pending.current || reloadNeeded ||
+      (publish ? !canPublish : !isPublished)) return;
+    const question = publish
+      ? "ประกาศก๊วน? ผู้เล่นจะเห็นก๊วนของตัวเองและชื่อเล่นเพื่อนร่วมก๊วน"
+      : "ซ่อนประกาศก๊วนจากผู้เล่น? การจัดก๊วนที่บันทึกไว้จะไม่หาย";
+    if (!window.confirm(question)) return;
+    pending.current = true;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("set_golf_tournament_pairings_publication", {
+        p_tournament_id: id, p_expected_version: saved.version, p_publish: publish,
+      });
+      if (error || !data) {
+        const errors: Record<string, string> = {
+          PAIRINGS_INCOMPLETE: "จัดคนที่เช็กอินให้ครบทุกคนแล้วบันทึกก่อนประกาศ",
+          PAIRINGS_CHANGED: "รายชื่อหรือก๊วนเปลี่ยนแล้ว กรุณาโหลดก๊วนใหม่",
+          PAIRINGS_CLOSED: "ตอนนี้ไม่สามารถประกาศได้",
+        };
+        if (error?.message === "PAIRINGS_CHANGED") setStale(true);
+        setError(errors[error?.message ?? ""] ?? "อัปเดตประกาศไม่สำเร็จ กรุณาลองใหม่");
+        return;
+      }
+      const result = data as Pairings;
+      // Unpublishing does not erase unsaved moves unless the saved roster actually changed.
+      if (!changed || result.version !== saved.version) setPlayers(result.players);
+      setSaved(result);
+      setNotice(publish ? "ประกาศก๊วนแล้ว ผู้เล่นเปิดดูก๊วนตัวเองได้" : "ซ่อนประกาศแล้ว ก๊วนที่บันทึกไว้ยังอยู่");
+    } catch {
+      setStale(true);
+      setError("เชื่อมต่อไม่สำเร็จ กรุณาโหลดก๊วนเพื่อตรวจสถานะประกาศ");
     } finally {
       pending.current = false;
       setSaving(false);
@@ -182,7 +226,22 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
                   {saving ? "กำลังบันทึก..." : "บันทึกก๊วน"}
                 </button>}
               </div>
-              {saved && <p className="text-xs text-gray-600">เห็นเฉพาะผู้จัด ยังไม่ส่งก๊วนให้ผู้เล่น</p>}
+              {saved && (publicationReady && !reloadNeeded ? (
+                <div className="space-y-2 border-t border-green-200 pt-3">
+                  <p className="text-sm font-bold">{isPublished ? "ประกาศก๊วนแล้ว" : "ยังไม่ประกาศก๊วน"}</p>
+                  <p className="text-xs text-gray-700">ผู้เล่นเห็นเฉพาะก๊วนของตัวเองและชื่อเล่นเพื่อนร่วมก๊วน ไม่มีการส่งข้อความอัตโนมัติ ถ้าแก้รายชื่อเช็กอินหรือบันทึกก๊วนใหม่ ประกาศเดิมจะถูกซ่อน</p>
+                  {isPublished ? (
+                    <button type="button" disabled={saving} onClick={() => setPublication(false)}
+                      className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold disabled:opacity-50">ซ่อนประกาศก๊วน</button>
+                  ) : saved.can_edit && (
+                    <>
+                      <button type="button" disabled={!canPublish} onClick={() => setPublication(true)}
+                        className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">ประกาศก๊วน</button>
+                      {!saving && !canPublish && <p className="text-xs text-gray-700">จัดก๊วนให้คนที่เช็กอินครบแล้วกดบันทึกก่อนประกาศ</p>}
+                    </>
+                  )}
+                </div>
+              ) : <p className="text-xs text-gray-600">{publicationReady ? "โหลดก๊วนใหม่เพื่อดูสถานะประกาศ" : "เห็นเฉพาะผู้จัด ยังไม่ส่งก๊วนให้ผู้เล่น"}</p>)}
             </>
           )}
         </section>
