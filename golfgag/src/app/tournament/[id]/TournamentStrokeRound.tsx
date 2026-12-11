@@ -7,6 +7,8 @@ type StrokeRound = {
   started: boolean; closed: boolean; can_start: boolean; can_close: boolean; can_score: boolean;
   pars: number[] | null; strokes: (number | null)[] | null;
   cards_total: number | null; cards_complete: number | null;
+  submitted_at?: string | null; can_manage_submission?: boolean;
+  cards_submitted?: number | null; cards_waiting_submission?: number | null;
 };
 const messages: Record<string, string> = {
   INVALID_STATE: "ตอนนี้เริ่มหรือปิดรอบไม่ได้ กรุณาอัปเดตสถานะ",
@@ -16,6 +18,8 @@ const messages: Record<string, string> = {
   NOT_AUTHORIZED: "บัญชีนี้ไม่มีสิทธิ์ทำรายการ",
   INVALID_STROKES: "กรอกจำนวนสโตรกเป็นเลข 1 ถึง 30",
   SCORE_CHANGED: "สกอร์หลุมนี้เปลี่ยนจากอีกเครื่องแล้ว กรุณาอัปเดตสกอร์ก่อนแก้",
+  CARD_SUBMITTED: "ส่งสกอร์แล้ว หากต้องแก้ให้ยกเลิกส่งก่อน",
+  CARD_INCOMPLETE: "กรอกสกอร์ให้ครบทุกหลุมก่อนส่ง",
   ROUND_CLOSED: "ผู้จัดปิดการกรอกสกอร์แล้ว กรุณาอัปเดตสถานะ",
 };
 
@@ -32,6 +36,10 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
+  const [showPendingCards, setShowPendingCards] = useState(false);
+  const [pendingCardsPage, setPendingCardsPage] = useState(0);
+  const [pendingCards, setPendingCards] = useState<{ total: number; names: string[] } | null>(null);
+  const [pendingCardsError, setPendingCardsError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -62,8 +70,29 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
     return () => { active = false; };
   }, [id, revision]);
 
+  useEffect(() => {
+    if (!owner || !showPendingCards) return;
+    let active = true;
+    async function loadPending() {
+      setPendingCards(null);
+      setPendingCardsError(false);
+      try {
+        const { data, error } = await supabase.rpc("get_golf_tournament_stroke_pending_cards", {
+          p_tournament_id: id, p_offset: pendingCardsPage * 25,
+        });
+        if (!active) return;
+        if (error || !data) { setPendingCardsError(true); return; }
+        setPendingCards(data as { total: number; names: string[] });
+      } catch {
+        if (active) setPendingCardsError(true);
+      }
+    }
+    void loadPending();
+    return () => { active = false; };
+  }, [id, owner, showPendingCards, pendingCardsPage, revision, round?.cards_waiting_submission]);
+
   function reload() {
-    setError(""); setNotice(""); setState("loading"); setRevision(n => n + 1);
+    setError(""); setNotice(""); setState("loading"); setPendingCardsPage(0); setRevision(n => n + 1);
   }
 
   function selectHole(n: number) {
@@ -77,8 +106,11 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
   async function setRoundState(close: boolean) {
     if (!round || busy.current || !(close ? round.can_close : round.can_start)) return;
     const remaining = (round.cards_total ?? 0) - (round.cards_complete ?? 0);
+    const unsubmitted = round.cards_waiting_submission ?? 0;
     const question = close
-      ? (remaining > 0 ? "ยังมี " + remaining + " คนกรอกไม่ครบ " : "") + "ปิดการกรอกสกอร์และจบการแข่งขัน? หลังปิดจะแก้คะแนนไม่ได้"
+      ? (remaining > 0 ? "ยังมี " + remaining + " คนกรอกไม่ครบ " : "") +
+        (unsubmitted > 0 ? "และ " + unsubmitted + " คนกรอกครบแต่ยังไม่ยืนยันส่ง " : "") +
+        "ปิดการกรอกสกอร์และจบการแข่งขัน? หลังปิดผู้เล่นจะแก้คะแนนไม่ได้"
       : "เริ่มการแข่งขันและปิดรับสมัคร? ระบบจะเปิดสกอร์ให้คนที่เช็กอินและอยู่ในก๊วนที่ประกาศแล้วเท่านั้น";
     if (!window.confirm(question)) return;
     busy.current = true;
@@ -118,7 +150,7 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
         p_tournament_id: id, p_hole: hole, p_expected: expected, p_strokes: value,
       });
       if (error || !data) {
-        if (error && ["SCORE_CHANGED", "ROUND_CLOSED"].includes(error.message)) setStale(true);
+        if (error && ["SCORE_CHANGED", "ROUND_CLOSED", "CARD_SUBMITTED"].includes(error.message)) setStale(true);
         setError(messages[error?.message ?? ""] ?? "บันทึกสกอร์ไม่สำเร็จ");
         return;
       }
@@ -151,8 +183,41 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
     }
   }
 
-  if (state === "hidden") return null;
   const filled = round?.strokes?.filter(n => n !== null) ?? [];
+  const allFilled = Boolean(round?.pars?.length && filled.length === round.pars.length);
+  const inputChanged = input !== String(round?.strokes?.[hole - 1] ?? "");
+
+  async function setSubmission(submit: boolean) {
+    if (!round?.can_manage_submission || !round.strokes || pending || stale || busy.current ||
+      (submit ? !allFilled || inputChanged || Boolean(round.submitted_at) : !round.submitted_at)) return;
+    const question = submit
+      ? "ยืนยันส่งสกอร์ที่กรอกครบทุกหลุมให้ผู้จัดตรวจ? หากต้องแก้ ยกเลิกส่งได้ก่อนปิดรอบ"
+      : "ยกเลิกส่งเพื่อแก้ไข? สกอร์เดิมที่บันทึกไว้จะไม่หาย";
+    if (!window.confirm(question)) return;
+    busy.current = true;
+    setPending(true); setError(""); setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("set_golf_tournament_stroke_submission", {
+        p_tournament_id: id, p_submit: submit, p_expected: submit ? round.strokes : null,
+      });
+      if (error || !data) {
+        if (error && ["SCORE_CHANGED", "ROUND_CLOSED", "CARD_INCOMPLETE"].includes(error.message)) setStale(true);
+        setError(messages[error?.message ?? ""] ?? "อัปเดตสถานะส่งสกอร์ไม่สำเร็จ");
+        return;
+      }
+      const result = data as StrokeRound;
+      setRound(result);
+      setInput(String(result.strokes?.[hole - 1] ?? ""));
+      setNotice(submit ? "ยืนยันส่งสกอร์ให้ผู้จัดแล้ว" : "ยกเลิกส่งแล้ว แก้สกอร์ได้อีกครั้ง");
+    } catch {
+      setStale(true);
+      setError("เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตสกอร์เพื่อตรวจสถานะก่อนลองใหม่");
+    } finally {
+      busy.current = false; setPending(false);
+    }
+  }
+
+  if (state === "hidden") return null;
   return (
     <section aria-label="สกอร์การแข่งขัน" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -172,7 +237,29 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
         ) : (
           <>
             {round.closed && <p className="text-sm font-semibold">ปิดการกรอกสกอร์แล้ว</p>}
-            {owner && <p className="text-sm">กรอกครบ {round.cards_complete}/{round.cards_total} คน</p>}
+            {owner && (
+              <div className="space-y-2 text-sm">
+                <p>กรอกครบ {round.cards_complete}/{round.cards_total} คน{round.cards_submitted != null ? " · ยืนยันส่งแล้ว " + round.cards_submitted + " คน" : ""}</p>
+                {round.cards_waiting_submission != null && (
+                  <>
+                    <button type="button" onClick={() => { setPendingCardsPage(0); setShowPendingCards(v => !v); }}
+                      aria-expanded={showPendingCards} className="min-h-11 font-semibold underline">
+                      {showPendingCards ? "ซ่อนรายชื่อ" : "ดูคนที่กรอกครบแต่ยังไม่ส่ง (" + round.cards_waiting_submission + ")"}
+                    </button>
+                    {showPendingCards && (
+                      <div className="rounded-xl border border-green-100 p-3">
+                        {pendingCardsError ? <p role="alert">โหลดรายชื่อไม่สำเร็จ ลองกดอัปเดตสกอร์</p>
+                          : !pendingCards ? <p role="status">กำลังโหลดรายชื่อ...</p>
+                          : pendingCards.names.length ? <ul className="list-disc space-y-1 pl-5">{pendingCards.names.map((name,i) => <li key={i}>{name}</li>)}</ul>
+                          : <p>ไม่มีรายชื่อในหน้านี้</p>}
+                        {pendingCardsPage > 0 && <button type="button" onClick={() => setPendingCardsPage(v => v - 1)} className="mr-2 min-h-11 underline">ก่อนหน้า</button>}
+                        {pendingCards && (pendingCardsPage+1)*25 < pendingCards.total && <button type="button" onClick={() => setPendingCardsPage(v => v + 1)} className="min-h-11 underline">ถัดไป</button>}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             {round.pars && round.strokes && (
               <div className="space-y-3 rounded-xl bg-green-50 p-3">
                 <p className="text-sm font-bold">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {filled.reduce((sum,n) => sum + n, 0)} สโตรก</p>
@@ -185,6 +272,13 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
                   ))}
                 </div>
                 <p className="text-sm font-bold">หลุม {hole} · พาร์ {round.pars[hole-1]}</p>
+                {round.submitted_at && (
+                  <div className="space-y-2 text-sm">
+                    <p className="font-semibold">✓ ยืนยันส่งสกอร์แล้ว</p>
+                    {round.can_manage_submission && <button type="button" disabled={stale || pending} onClick={() => setSubmission(false)}
+                      className="min-h-11 rounded-xl border border-green-200 bg-white px-3 font-semibold disabled:opacity-50">ยกเลิกส่งเพื่อแก้ไข</button>}
+                  </div>
+                )}
                 {round.can_score && (
                   <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void save("next"); }}>
                     <label className="space-y-1 text-sm">จำนวนสโตรก
@@ -197,6 +291,13 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
                     {round.strokes[hole-1] != null && <button type="button" onClick={() => save("clear")} disabled={pending || stale}
                       className="min-h-11 px-2 text-sm font-semibold text-red-800 underline disabled:opacity-50">ลบสกอร์หลุมนี้</button>}
                   </form>
+                )}
+                {round.can_manage_submission && !round.submitted_at && allFilled && (
+                  <div className="space-y-2 border-t border-green-200 pt-3 text-sm">
+                    <p>{inputChanged ? "บันทึกคะแนนที่แก้ก่อนยืนยันส่ง" : "กรอกครบแล้ว ตรวจสกอร์ก่อนยืนยันส่งให้ผู้จัด"}</p>
+                    <button type="button" disabled={inputChanged || stale || pending} onClick={() => setSubmission(true)}
+                      className="min-h-11 rounded-xl bg-green-800 px-3 font-bold text-white disabled:opacity-50">ยืนยันส่งสกอร์</button>
+                  </div>
                 )}
               </div>
             )}
