@@ -23,6 +23,8 @@ const field =
 
 const section =
   "space-y-4 rounded-3xl bg-white p-5 shadow-sm";
+const minCourseSearchLength = 2;
+const maxCourseSearchResults = 8;
 
 const formats = [
   { value: "stroke_play", label: "Stroke Play" },
@@ -75,7 +77,10 @@ export default function TournamentForm({
   const [courses, setCourses] = useState<Course[]>([]);
   const [layouts, setLayouts] = useState<Layout[]>([]);
   const [search, setSearch] = useState("");
-  const [courseId, setCourseId] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const courseId = selectedCourse?.id ?? "";
+  const courseKeyword = search.trim();
+  const showCourseResults = !selectedCourse && courseKeyword.length >= minCourseSearchLength;
   const [selected, setSelected] = useState<string[]>([]);
 
   const [type, setType] = useState("");
@@ -94,7 +99,8 @@ export default function TournamentForm({
   const [startType, setStartType] = useState("");
   const [visibility, setVisibility] = useState("");
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [courseSearchError, setCourseSearchError] = useState("");
   const [layoutLoading, setLayoutLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -155,9 +161,9 @@ export default function TournamentForm({
         setDescription(t.description ?? "");
         setCoverImage(t.cover_image_url ?? null);
 
-        setCourses([courseResult.data]);
-        setSearch(courseResult.data.course_name);
-        setCourseId(t.golf_course_id);
+        setSelectedCourse(courseResult.data as Course);
+        setSearch("");
+        setCourses([]);
 
         setSelected(
           (layoutResult.data ?? []).map(
@@ -229,11 +235,9 @@ export default function TournamentForm({
   }, []);
 
   useEffect(() => {
-    if (initialLoading || initialError) return;
+    if (initialLoading || initialError || !showCourseResults) return;
 
     let active = true;
-
-    setLoading(true);
 
     const timer = setTimeout(async () => {
       try {
@@ -243,7 +247,7 @@ export default function TournamentForm({
           throw new Error("กรุณาเข้าสู่ระบบก่อน");
         }
 
-        const keyword = search.trim();
+        const keyword = courseKeyword;
 
         const provinceAliases: Record<string, string> = {
           "bangkok": "กรุงเทพมหานคร",
@@ -342,39 +346,32 @@ export default function TournamentForm({
           .from("golf_courses")
           .select("id,course_name,province")
           .order("course_name")
-          .limit(100);
+          .order("id")
+          .limit(maxCourseSearchResults);
 
-        let results: Course[] = [];
+        const contains = (value: string) =>
+          "%" + value.replace(/[\\%_]/g, "\\$&") + "%";
 
-        if (keyword) {
-          const [byName, byProvince] = await Promise.all([
-            baseQuery().ilike("course_name", `%${keyword}%`),
-            baseQuery().ilike("province", `%${provinceKeyword}%`)
-          ]);
+        const [byName, byProvince] = await Promise.all([
+          baseQuery().ilike("course_name", contains(keyword)),
+          baseQuery().ilike("province", contains(provinceKeyword)),
+        ]);
 
-          if (byName.error) throw byName.error;
-          if (byProvince.error) throw byProvince.error;
+        if (byName.error) throw byName.error;
+        if (byProvince.error) throw byProvince.error;
 
-          results = Array.from(
-            new Map(
-              [...(byName.data ?? []), ...(byProvince.data ?? [])]
-                .map(c => [c.id, c])
-            ).values()
-          ) as Course[];
-        } else {
-          const { data, error } = await baseQuery();
-
-          if (error) throw error;
-          results = (data ?? []) as Course[];
+        if (active) {
+          const byId = new Map(
+            [...(byName.data ?? []), ...(byProvince.data ?? [])].map(course => [course.id, course])
+          );
+          setCourses(Array.from(byId.values()).slice(0, maxCourseSearchResults));
         }
-
-        if (active) setCourses(results);
 
       } catch (err) {
         console.error(err);
         if (active) {
           setCourses([]);
-          setError("ไม่สามารถค้นหาสนามกอล์ฟได้");
+          setCourseSearchError("ค้นหาสนามไม่สำเร็จ ลองพิมพ์ใหม่อีกครั้ง");
         }
       } finally {
         if (active) setLoading(false);
@@ -385,7 +382,7 @@ export default function TournamentForm({
       active = false;
       clearTimeout(timer);
     };
-  }, [search, initialLoading, initialError]);
+  }, [courseKeyword, showCourseResults, initialLoading, initialError]);
 
   useEffect(() => {
     let active = true;
@@ -609,7 +606,8 @@ export default function TournamentForm({
       if (!data) throw new Error("ไม่พบ Tournament ID");
 
       setName(""); setDate(""); setTime(""); setDescription("");
-      setSearch(""); setCourseId(""); setSelected([]); setLayouts([]);
+      setSearch(""); setSelectedCourse(null); setCourses([]);
+      setCourseSearchError(""); setSelected([]); setLayouts([]);
       setType(""); setFormat(""); setScoring(""); setTeamSize(0);
       setFlight(""); setLady(null); setFlightA(""); setFlightB("");
       setMaxPlayers(""); setFee(""); setDeadline("");
@@ -749,63 +747,81 @@ export default function TournamentForm({
               2. สนามกอล์ฟ
             </h2>
 
-            <input
-              type="search"
-              className={field}
-              placeholder="🔍 ค้นหาชื่อสนามหรือจังหวัด"
-              value={search}
-              onChange={e => {
-                setSearch(e.target.value);
-                setCourseId("");
-                setSelected([]);
-                setLayouts([]);
-                setCourses([]);
-                setError("");
-              }}
-            />
-
-            {loading ? (
-              <p className="text-sm text-gray-500">
-                กำลังค้นหาสนาม...
-              </p>
+            {selectedCourse ? (
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-green-200 bg-green-50 p-3">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-bold">{selectedCourse.course_name}</p>
+                  {selectedCourse.province && <p className="mt-1 text-xs text-gray-600">{selectedCourse.province}</p>}
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-green-800 underline underline-offset-2"
+                  onClick={() => {
+                    setSelectedCourse(null);
+                    setSearch("");
+                    setCourses([]);
+                    setSelected([]);
+                    setLayouts([]);
+                    setCourseSearchError("");
+                    setError("");
+                  }}
+                >
+                  เปลี่ยนสนาม
+                </button>
+              </div>
             ) : (
-              <div className="max-h-64 space-y-2 overflow-y-auto">
-                {!courses.length && (
-                  <p className="p-3 text-sm text-gray-500">
-                    ไม่พบสนามกอล์ฟ
-                  </p>
-                )}
-
-                {courses.map(c => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      if (courseId !== c.id) {
-                        setCourseId(c.id);
-                        setSelected([]);
-                        setLayouts([]);
-                        setError("");
-                      }
-                    }}
-                    className={`w-full rounded-xl border p-3 text-left text-sm ${
-                      courseId === c.id
-                        ? "border-green-600 bg-green-50"
-                        : "border-gray-200 bg-white"
-                    }`}
-                  >
-                    <p className="font-bold text-[#24452f]">
-                      {courseId === c.id ? "✅ " : ""}
-                      {c.course_name}
-                    </p>
-
-                    {c.province && (
-                      <p className="mt-1 text-xs text-gray-500">
-                        {c.province}
-                      </p>
+              <div className="space-y-2">
+                <input
+                  type="search"
+                  aria-label="ค้นหาชื่อสนามหรือจังหวัด"
+                  className={field}
+                  placeholder="🔍 ค้นหาชื่อสนามหรือจังหวัด"
+                  value={search}
+                  onChange={e => {
+                    const value = e.target.value;
+                    const keyword = value.trim();
+                    setSearch(value);
+                    if (keyword === courseKeyword) return;
+                    setCourses([]);
+                    setCourseSearchError("");
+                    setLoading(keyword.length >= minCourseSearchLength);
+                  }}
+                />
+                {!showCourseResults ? null : loading ? (
+                  <p role="status" className="text-sm text-gray-500">กำลังค้นหาสนาม...</p>
+                ) : courseSearchError ? (
+                  <p role="alert" className="text-sm text-red-700">{courseSearchError}</p>
+                ) : !courses.length ? (
+                  <p role="status" className="text-sm text-gray-500">ไม่พบสนาม ลองชื่อสนามหรือจังหวัดอื่น</p>
+                ) : (
+                  <>
+                    <ul aria-label="ผลค้นหาสนามกอล์ฟ" className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-green-100 p-1">
+                      {courses.map(course => (
+                        <li key={course.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCourse(course);
+                              setSearch("");
+                              setCourses([]);
+                              setSelected([]);
+                              setLayouts([]);
+                              setLayoutLoading(true);
+                              setError("");
+                            }}
+                            className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-green-50 focus:bg-green-50"
+                          >
+                            <span className="block break-words font-semibold">{course.course_name}</span>
+                            {course.province && <span className="block text-xs text-gray-600">{course.province}</span>}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {courses.length === maxCourseSearchResults && (
+                      <p className="text-xs text-gray-500">ถ้าไม่เจอสนามที่ต้องการ ลองพิมพ์ชื่อให้เจาะจงขึ้น</p>
                     )}
-                  </button>
-                ))}
+                  </>
+                )}
               </div>
             )}
 
