@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import TournamentPairings from "./TournamentPairings";
 import TournamentMyFlight from "./TournamentMyFlight";
+import TournamentStrokeRound from "./TournamentStrokeRound";
 
 type Tournament = {
   id: string;
@@ -580,6 +581,14 @@ export default function TournamentDetail({ id }: { id: string }) {
         {!loading && registrationInstalled && tournament?.id === id && tournament.registered && tournament.status !== "cancelled" && (
           <TournamentMyFlight key={id} id={id} />
         )}
+        {registrationInstalled && tournament?.id === id &&
+          (owner || tournament.registered) && tournament.status !== "draft" && tournament.status !== "cancelled" &&
+          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
+            <TournamentStrokeRound key={id} id={id} owner={owner} onStatusChange={status => {
+              setTournament(current => current ? { ...current, status, registration_available: false } : null);
+              setRefresh(current => current + 1);
+            }} />
+          )}
         {rosterVisible && tournament?.id === id && checkIn && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">
             <TournamentPairings id={id} refresh={refresh + pairingsRevision} />

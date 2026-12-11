@@ -1,0 +1,190 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+type StrokeRound = {
+  started: boolean; closed: boolean; can_start: boolean; can_close: boolean; can_score: boolean;
+  pars: number[] | null; strokes: (number | null)[] | null;
+  cards_total: number | null; cards_complete: number | null;
+};
+const messages: Record<string, string> = {
+  INVALID_STATE: "ตอนนี้เริ่มหรือปิดรอบไม่ได้ กรุณาอัปเดตสถานะ",
+  PUBLISH_PAIRINGS_FIRST: "กรุณาประกาศก๊วนก่อนเริ่มการแข่งขัน",
+  INVALID_LAYOUT: "ข้อมูลพาร์หรือจำนวนหลุมไม่ครบ",
+  NO_PLAYERS: "ยังไม่มีคนเช็กอินและจัดก๊วน",
+  NOT_AUTHORIZED: "บัญชีนี้ไม่มีสิทธิ์ทำรายการ",
+  INVALID_STROKES: "กรอกจำนวนสโตรกเป็นเลข 1 ถึง 30",
+  SCORE_CHANGED: "สกอร์หลุมนี้เปลี่ยนจากอีกเครื่องแล้ว กรุณาอัปเดตสกอร์ก่อนแก้",
+  ROUND_CLOSED: "ผู้จัดปิดการกรอกสกอร์แล้ว กรุณาอัปเดตสถานะ",
+};
+
+export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
+  id: string; owner: boolean; onStatusChange: (status: "in_progress" | "completed") => void;
+}) {
+  const [round, setRound] = useState<StrokeRound | null>(null);
+  const [state, setState] = useState<"loading" | "loaded" | "hidden" | "error">("loading");
+  const [revision, setRevision] = useState(0);
+  const [hole, setHole] = useState(1);
+  const [input, setInput] = useState("");
+  const [pending, setPending] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const busy = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const { data, error } = await supabase.rpc("get_golf_tournament_stroke_round", { p_tournament_id: id });
+        if (!active) return;
+        if (error) {
+          setRound(null);
+          setState(error.code === "PGRST202" ? "hidden" : "error");
+          return;
+        }
+        const result = data as StrokeRound | null;
+        setRound(result);
+        const first = result?.strokes?.findIndex(n => n === null) ?? -1;
+        setHole(first < 0 ? 1 : first + 1);
+        setInput(first < 0 && result?.strokes?.[0] != null ? String(result.strokes[0]) : "");
+        setStale(false);
+        setState("loaded");
+      } catch {
+        if (active) {
+          setRound(null);
+          setState("error");
+        }
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [id, revision]);
+
+  function reload() {
+    setError(""); setNotice(""); setState("loading"); setRevision(n => n + 1);
+  }
+
+  function selectHole(n: number) {
+    setHole(n);
+    const value = round?.strokes?.[n - 1];
+    setInput(value == null ? "" : String(value));
+    setNotice("");
+    if (!stale) setError("");
+  }
+
+  async function setRoundState(close: boolean) {
+    if (!round || busy.current || !(close ? round.can_close : round.can_start)) return;
+    const remaining = (round.cards_total ?? 0) - (round.cards_complete ?? 0);
+    const question = close
+      ? (remaining > 0 ? "ยังมี " + remaining + " คนกรอกไม่ครบ " : "") + "ปิดการกรอกสกอร์และจบการแข่งขัน? หลังปิดจะแก้คะแนนไม่ได้"
+      : "เริ่มการแข่งขันและปิดรับสมัคร? ระบบจะเปิดสกอร์ให้คนที่เช็กอินและอยู่ในก๊วนที่ประกาศแล้วเท่านั้น";
+    if (!window.confirm(question)) return;
+    busy.current = true;
+    setPending(true); setError(""); setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("set_golf_tournament_stroke_round", { p_tournament_id: id, p_close: close });
+      if (error || !data) {
+        setError(messages[error?.message ?? ""] ?? "เปลี่ยนสถานะการแข่งขันไม่สำเร็จ");
+        return;
+      }
+      const result = data as StrokeRound;
+      setRound(result);
+      onStatusChange(result.closed ? "completed" : "in_progress");
+      setNotice(close ? "ปิดการกรอกสกอร์แล้ว" : "เริ่มการแข่งขันแล้ว ผู้เล่นเปิดหน้านี้เพื่อกรอกสกอร์ได้");
+    } catch {
+      setStale(true);
+      setError("เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตสถานะก่อนลองใหม่");
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  async function save(clear = false) {
+    if (!round?.can_score || !round.strokes || stale || busy.current) return;
+    const expected = round.strokes[hole - 1] ?? null;
+    const value = clear ? null : Number(input);
+    if (!clear && (input === "" || !Number.isInteger(value) || value! < 1 || value! > 30)) {
+      setError(messages.INVALID_STROKES); return;
+    }
+    if (clear && (expected === null || !window.confirm("ลบคะแนนที่บันทึกไว้ของหลุมนี้?"))) return;
+    busy.current = true;
+    setPending(true); setError(""); setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("save_golf_tournament_stroke", {
+        p_tournament_id: id, p_hole: hole, p_expected: expected, p_strokes: value,
+      });
+      if (error || !data) {
+        if (error && ["SCORE_CHANGED", "ROUND_CLOSED"].includes(error.message)) setStale(true);
+        setError(messages[error?.message ?? ""] ?? "บันทึกสกอร์ไม่สำเร็จ");
+        return;
+      }
+      const result = data as StrokeRound;
+      setRound(result);
+      setInput(value === null ? "" : String(value));
+      setNotice(clear ? "ลบสกอร์หลุมนี้แล้ว" : "บันทึกสกอร์หลุม " + hole + " แล้ว");
+    } catch {
+      setStale(true);
+      setError("เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตสกอร์ก่อนลองใหม่");
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  if (state === "hidden") return null;
+  const filled = round?.strokes?.filter(n => n !== null) ?? [];
+  return (
+    <section aria-label="สกอร์การแข่งขัน" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">สกอร์การแข่งขัน</h2>
+        <button type="button" disabled={state === "loading" || pending} onClick={reload} className="min-h-11 text-sm font-semibold underline disabled:opacity-50">อัปเดตสกอร์</button>
+      </div>
+      {notice && <p role="status" className="text-sm font-semibold text-green-800">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+      {state === "loading" ? <p role="status" className="text-sm">กำลังโหลดสกอร์...</p>
+        : state === "error" ? <p role="alert" className="text-sm text-red-800">โหลดสกอร์ไม่สำเร็จ ลองกดอัปเดตสกอร์</p>
+        : !round?.started ? (
+          <>
+            <p className="text-sm">{owner ? "วันแข่ง หลังประกาศก๊วนแล้ว กดอัปเดตสกอร์เพื่อเริ่มรอบ" : "ยังไม่มีสกอร์การ์ดของคุณ กรุณารอผู้จัดเริ่มรอบ"}</p>
+            {owner && round?.can_start && <button type="button" disabled={pending || stale} onClick={() => setRoundState(false)}
+              className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">เริ่มการแข่งขัน</button>}
+          </>
+        ) : (
+          <>
+            {round.closed && <p className="text-sm font-semibold">ปิดการกรอกสกอร์แล้ว</p>}
+            {owner && <p className="text-sm">กรอกครบ {round.cards_complete}/{round.cards_total} คน</p>}
+            {round.pars && round.strokes && (
+              <div className="space-y-3 rounded-xl bg-green-50 p-3">
+                <p className="text-sm font-bold">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {filled.reduce((sum,n) => sum + n, 0)} สโตรก</p>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6" aria-label="เลือกหลุม">
+                  {round.pars.map((_,i) => (
+                    <button type="button" key={i} onClick={() => selectHole(i+1)} disabled={pending} aria-pressed={hole===i+1}
+                      aria-label={"หลุม " + (i+1)} className={"min-h-11 rounded-lg border px-1 text-xs " + (hole===i+1 ? "border-green-800 bg-green-100 font-bold" : "border-green-200 bg-white")}>
+                      {i+1}<span className="block text-sm">{round.strokes?.[i] ?? "–"}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-sm font-bold">หลุม {hole} · พาร์ {round.pars[hole-1]}</p>
+                {round.can_score && (
+                  <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void save(); }}>
+                    <label className="space-y-1 text-sm">จำนวนสโตรก
+                      <input aria-label="จำนวนสโตรก" type="number" inputMode="numeric" min={1} max={30} step={1} required value={input}
+                        disabled={pending || stale} onChange={e => setInput(e.target.value)} className="block min-h-11 w-24 rounded-lg border border-green-200 bg-white px-2" />
+                    </label>
+                    <button type="submit" disabled={pending || stale} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">บันทึกสกอร์</button>
+                    {round.strokes[hole-1] != null && <button type="button" onClick={() => save(true)} disabled={pending || stale}
+                      className="min-h-11 px-2 text-sm font-semibold text-red-800 underline disabled:opacity-50">ลบสกอร์หลุมนี้</button>}
+                  </form>
+                )}
+              </div>
+            )}
+            {round.can_close && <button type="button" disabled={pending || stale} onClick={() => setRoundState(true)}
+              className="min-h-11 rounded-xl border border-red-200 px-3 text-sm font-bold text-red-800 disabled:opacity-50">ปิดการกรอกสกอร์</button>}
+          </>
+        )}
+    </section>
+  );
+}
