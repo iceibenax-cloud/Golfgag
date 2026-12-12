@@ -23,8 +23,21 @@ const messages: Record<string, string> = {
   ROUND_CLOSED: "ผู้จัดปิดการกรอกสกอร์แล้ว กรุณาอัปเดตสถานะ",
 };
 
-export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
-  id: string; owner: boolean; onStatusChange: (status: "in_progress" | "completed") => void;
+function scoreAppearance(strokes: number | null, par: number) {
+  if (strokes === null) return { label: "ยังไม่กรอกคะแนน", color: "border-gray-300 bg-white text-gray-800" };
+  const difference = strokes - par;
+  if (strokes === 1) return { label: "Hole in One", color: "border-transparent bg-red-600 text-white" };
+  if (difference <= -3) return { label: difference === -3 ? "Albatross" : String(difference), color: "border-transparent bg-orange-500 text-gray-950" };
+  if (difference === -2) return { label: "Eagle", color: "border-transparent bg-purple-600 text-white" };
+  if (difference === -1) return { label: "Birdie", color: "border-transparent bg-yellow-400 text-gray-900" };
+  if (difference === 0) return { label: "Par", color: "border-transparent bg-sky-600 text-white" };
+  if (difference === 1) return { label: "Bogey", color: "border-transparent bg-gray-200 text-gray-900" };
+  if (difference === 2) return { label: "Double Bogey", color: "border-transparent bg-gray-600 text-white" };
+  return { label: "+" + difference, color: "border-transparent bg-gray-950 text-white" };
+}
+
+export default function TournamentStrokeRound({ id, owner, layouts, onStatusChange }: {
+  id: string; owner: boolean; layouts: { layout_name: string; hole_count: number; play_order: number }[]; onStatusChange: (status: "in_progress" | "completed") => void;
 }) {
   const [round, setRound] = useState<StrokeRound | null>(null);
   const [state, setState] = useState<"loading" | "loaded" | "hidden" | "error">("loading");
@@ -92,10 +105,15 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
   }, [id, owner, showPendingCards, pendingCardsPage, revision, round?.cards_waiting_submission]);
 
   function reload() {
+    if (!stale && round?.can_score && inputChanged &&
+      !window.confirm("อัปเดตและทิ้งคะแนนที่ยังไม่ได้บันทึก?")) return;
     setError(""); setNotice(""); setState("loading"); setPendingCardsPage(0); setRevision(n => n + 1);
   }
 
   function selectHole(n: number) {
+    if (pending || n === hole || n < 1 || n > (round?.pars?.length ?? 0)) return;
+    if (!stale && round?.can_score && inputChanged &&
+      !window.confirm("เปลี่ยนหลุมโดยไม่บันทึกคะแนนที่แก้ไว้?")) return;
     setHole(n);
     const value = round?.strokes?.[n - 1];
     setInput(value == null ? "" : String(value));
@@ -187,6 +205,30 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
   const allFilled = Boolean(round?.pars?.length && filled.length === round.pars.length);
   const inputChanged = input !== String(round?.strokes?.[hole - 1] ?? "");
 
+  const par = round?.pars?.[hole - 1] ?? 0;
+  let localHole = hole;
+  let layoutName = "";
+  if (layouts.reduce((sum, layout) => sum + layout.hole_count, 0) === round?.pars?.length) {
+    for (const layout of [...layouts].sort((a, b) => a.play_order - b.play_order)) {
+      if (localHole <= layout.hole_count) { layoutName = layout.layout_name; break; }
+      localHole -= layout.hole_count;
+    }
+  }
+  const parsed = Number(input);
+  const score = Number.isInteger(parsed) && parsed >= 1 && parsed <= 30 ? parsed : null;
+  const appearance = scoreAppearance(score, par);
+
+  function stepScore(delta: -1 | 1) {
+    if (!round?.can_score || pending || stale || busy.current) return;
+    setInput(previous => {
+      const value = Number(previous);
+      if (!Number.isInteger(value) || value < 1 || value > 30) return delta === 1 ? "1" : previous;
+      return String(Math.min(30, Math.max(1, value + delta)));
+    });
+    setError("");
+    setNotice("");
+  }
+
   async function setSubmission(submit: boolean) {
     if (!round?.can_manage_submission || !round.strokes || pending || stale || busy.current ||
       (submit ? !allFilled || inputChanged || Boolean(round.submitted_at) : !round.submitted_at)) return;
@@ -261,17 +303,35 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
               </div>
             )}
             {round.pars && round.strokes && (
-              <div className="space-y-3 rounded-xl bg-green-50 p-3">
-                <p className="text-sm font-bold">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {filled.reduce((sum,n) => sum + n, 0)} สโตรก</p>
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6" aria-label="เลือกหลุม">
-                  {round.pars.map((_,i) => (
-                    <button type="button" key={i} onClick={() => selectHole(i+1)} disabled={pending} aria-pressed={hole===i+1}
-                      aria-label={"หลุม " + (i+1)} className={"min-h-11 rounded-lg border px-1 text-xs " + (hole===i+1 ? "border-green-800 bg-green-100 font-bold" : "border-green-200 bg-white")}>
-                      {i+1}<span className="block text-sm">{round.strokes?.[i] ?? "–"}</span>
-                    </button>
-                  ))}
+              <div className="space-y-3">
+                <p className="text-sm font-bold text-green-950">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {filled.reduce((sum,n) => sum + n, 0)} สโตรก</p>
+                <div className="rounded-2xl border border-green-100 bg-white p-3 sm:p-4">
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)] items-center gap-1 sm:gap-2">
+                    <button type="button" disabled={pending || hole === 1} onClick={() => selectHole(hole - 1)}
+                      className="min-h-11 justify-self-start rounded-xl border border-gray-200 px-2 text-xs font-semibold text-gray-700 disabled:opacity-30 sm:px-3 sm:text-sm">← ก่อน</button>
+                    <div className="min-w-0 text-center">
+                      <h3 className="text-xl font-bold text-green-900 sm:text-2xl">Hole {hole}</h3>
+                      {layoutName && <p className="break-words text-xs text-gray-600">{layoutName} · หลุม {localHole}</p>}
+                    </div>
+                    <button type="button" disabled={pending || hole === round.pars.length} onClick={() => selectHole(hole + 1)}
+                      className="min-h-11 justify-self-end rounded-xl bg-green-700 px-2 text-xs font-semibold text-white disabled:opacity-30 sm:px-3 sm:text-sm">ถัดไป →</button>
+                  </div>
+                  <div className="my-3 flex items-center justify-center gap-3">
+                    <span className="sr-only">หลุม {hole} · พาร์ {par}</span>
+                    <span aria-hidden="true" className="text-sm text-gray-500">PAR</span>
+                    <span aria-hidden="true" className="rounded-xl bg-sky-100 px-4 py-2 text-2xl font-bold text-sky-700">{par}</span>
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-9" aria-label="เลือกหลุม">
+                    {round.pars.map((_,i) => (
+                      <button type="button" key={i} onClick={() => selectHole(i+1)} disabled={pending} aria-pressed={hole===i+1}
+                        aria-label={"หลุม " + (i+1)} aria-description={round.strokes?.[i] == null ? "ยังไม่บันทึกคะแนน" : "บันทึกแล้ว " + round.strokes[i] + " สโตรก"}
+                        className={"min-h-11 rounded-lg border px-1 text-sm font-bold " +
+                          (hole===i+1 ? "border-green-700 bg-green-700 text-white" : "border-transparent bg-green-50 text-green-800")}>
+                        {i+1}<span aria-hidden="true" className="block text-[11px] font-normal">{round.strokes?.[i] ?? "–"}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-sm font-bold">หลุม {hole} · พาร์ {round.pars[hole-1]}</p>
                 {round.submitted_at && (
                   <div className="space-y-2 text-sm">
                     <p className="font-semibold">✓ ยืนยันส่งสกอร์แล้ว</p>
@@ -279,18 +339,33 @@ export default function TournamentStrokeRound({ id, owner, onStatusChange }: {
                       className="min-h-11 rounded-xl border border-green-200 bg-white px-3 font-semibold disabled:opacity-50">ยกเลิกส่งเพื่อแก้ไข</button>}
                   </div>
                 )}
-                {round.can_score && (
-                  <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void save("next"); }}>
-                    <label className="space-y-1 text-sm">จำนวนสโตรก
-                      <input aria-label="จำนวนสโตรก" type="number" inputMode="numeric" min={1} max={30} step={1} required value={input}
-                        disabled={pending || stale} onChange={e => setInput(e.target.value)} className="block min-h-11 w-24 rounded-lg border border-green-200 bg-white px-2" />
-                    </label>
-                    <button type="submit" disabled={pending || stale} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">{pending ? "กำลังบันทึก..." : "บันทึกแล้วไปต่อ"}</button>
-                    <button type="button" onClick={() => save("stay")} disabled={pending || stale}
-                      className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold text-green-900 disabled:opacity-50">บันทึกหลุมนี้</button>
-                    {round.strokes[hole-1] != null && <button type="button" onClick={() => save("clear")} disabled={pending || stale}
-                      className="min-h-11 px-2 text-sm font-semibold text-red-800 underline disabled:opacity-50">ลบสกอร์หลุมนี้</button>}
+                {round.can_score ? (
+                  <form className="space-y-3 rounded-2xl border border-green-100 bg-white p-3 sm:p-4" onSubmit={e => { e.preventDefault(); void save("next"); }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-green-950">คะแนนของฉัน</p>
+                        <p className="text-xs text-gray-600" aria-live="polite">{appearance.label}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button type="button" aria-label="ลดสโตรก" onClick={() => stepScore(-1)} disabled={pending || stale || score == null || score <= 1}
+                          className="h-11 w-11 rounded-xl bg-gray-100 text-xl font-bold text-gray-700 disabled:opacity-30">−</button>
+                        <input aria-label="จำนวนสโตรก" type="number" inputMode="numeric" min={1} max={30} step={1} required value={input}
+                          placeholder="–" disabled={pending || stale} onChange={e => setInput(e.target.value)}
+                          className={`min-h-11 w-14 appearance-none rounded-xl border text-center text-xl font-bold focus-visible:ring-2 focus-visible:ring-green-600 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${appearance.color}`} />
+                        <button type="button" aria-label="เพิ่มสโตรก" onClick={() => stepScore(1)} disabled={pending || stale || score === 30}
+                          className="h-11 w-11 rounded-xl bg-gray-100 text-xl font-bold text-gray-700 disabled:opacity-30">+</button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" disabled={pending || stale} className="min-h-11 grow rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">{pending ? "กำลังบันทึก..." : "บันทึกแล้วไปต่อ"}</button>
+                      <button type="button" onClick={() => save("stay")} disabled={pending || stale}
+                        className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold text-green-900 disabled:opacity-50">บันทึกหลุมนี้</button>
+                      {round.strokes[hole-1] != null && <button type="button" onClick={() => save("clear")} disabled={pending || stale}
+                        className="min-h-11 px-2 text-sm font-semibold text-red-800 underline disabled:opacity-50">ลบสกอร์หลุมนี้</button>}
+                    </div>
                   </form>
+                ) : (
+                  <p className="rounded-xl bg-green-50 p-3 text-sm">คะแนนของฉัน หลุม {hole}: {round.strokes[hole-1] ?? "–"}</p>
                 )}
                 {round.can_manage_submission && !round.submitted_at && allFilled && (
                   <div className="space-y-2 border-t border-green-200 pt-3 text-sm">
