@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { drawOne, MAX_INPUT_LENGTH, MAX_PLAYERS, MAX_TEAMS, parseNames, splitTeams } from "./draw";
+import { drawOne, grandPrizePool, MAX_INPUT_LENGTH, MAX_PLAYERS, MAX_TEAMS, parseNames, splitTeams, type GrandPrizeEligibility } from "./draw";
 
 const field = "w-full rounded-xl border border-[#9bad9e] bg-white px-3 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048] disabled:bg-[#f5f7ef]";
 const primary = "min-h-11 rounded-xl bg-[#2f7048] px-4 py-2 font-semibold text-white hover:bg-[#244b35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048] disabled:opacity-60";
@@ -93,10 +93,15 @@ function LuckyDraw() {
   const [winners, setWinners] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [resetPending, setResetPending] = useState(false);
+  const [eligibility, setEligibility] = useState<GrandPrizeEligibility>("everyone");
+  const [grandWinner, setGrandWinner] = useState<string | null>(null);
+  const [grandPending, setGrandPending] = useState(false);
+  const [grandError, setGrandError] = useState("");
+  const grandPool = grandPrizePool(remaining ?? [], winners, eligibility);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (resetPending) return;
+    if (resetPending || grandPending || grandWinner !== null) return;
     try {
       const result = drawOne(remaining ?? parseNames(names));
       if (!result) return;
@@ -108,7 +113,24 @@ function LuckyDraw() {
     }
   }
 
+  function drawGrandPrize() {
+    if (!grandPending || resetPending || grandWinner !== null) return;
+    try {
+      const result = drawOne(grandPool);
+      if (!result) return;
+      setGrandWinner(result.winner);
+      setGrandPending(false);
+      setGrandError("");
+    } catch {
+      setGrandError("จับรางวัลใหญ่ไม่สำเร็จ ลองอีกครั้งได้");
+    }
+  }
+
   function reset() {
+    setEligibility("everyone");
+    setGrandWinner(null);
+    setGrandPending(false);
+    setGrandError("");
     setRemaining(null);
     setWinners([]);
     setError("");
@@ -118,27 +140,72 @@ function LuckyDraw() {
   return (
     <section id="game-draw" aria-labelledby="draw-title" className="space-y-4">
       <h2 id="draw-title" className="text-xl font-bold">จับรางวัล Lucky Draw</h2>
-      <p className="text-sm text-[#55745d]">สุ่มครั้งละ 1 คน ผู้ที่ได้รางวัลแล้วจะไม่ถูกสุ่มซ้ำในรอบนี้</p>
+      <p className="text-sm text-[#55745d]">รางวัลทั่วไปสุ่มทีละคนแบบไม่ซ้ำ ส่วนรางวัลใหญ่เลือกได้ว่าจะให้ใครกลับมาลุ้น</p>
       <form onSubmit={onSubmit} className="space-y-4">
         <NameList id="draw-names" value={names} setValue={(value) => { setNames(value); setError(""); }} locked={remaining !== null} />
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <button type="submit" disabled={remaining?.length === 0 || resetPending} className={`${primary} w-full`}>
-          {remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
+        <button type="submit" disabled={remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
+          {grandWinner !== null ? "ปิดรอบรางวัลทั่วไปแล้ว" : remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
         </button>
       </form>
       {winners.length > 0 && (
         <div className="space-y-4">
           <div role="status" className="rounded-2xl bg-[#e5efdf] p-4 text-center">
-            <p className="text-sm font-semibold text-[#55745d]">ผู้ได้รางวัลล่าสุด</p>
+            <p className="text-sm font-semibold text-[#55745d]">ผู้ได้รางวัลทั่วไปล่าสุด</p>
             <p className="mt-1 break-words text-2xl font-bold">{winners.at(-1)}</p>
-            <p className="mt-2 text-sm">เหลือในกล่อง {remaining?.length} คน</p>
+            <p className="mt-2 text-sm">ยังไม่ได้รางวัลทั่วไป {remaining?.length} คน</p>
           </div>
           <details className="rounded-xl border border-green-100 px-4">
-            <summary className="cursor-pointer py-3 font-semibold">รายชื่อผู้ได้รางวัล ({winners.length})</summary>
+            <summary className="cursor-pointer py-3 font-semibold">รายชื่อผู้ได้รางวัลทั่วไป ({winners.length})</summary>
             <ol className="ml-6 list-decimal space-y-1 break-words pb-3">
               {winners.map((winner) => <li key={winner}>{winner}</li>)}
             </ol>
           </details>
+          <section className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4" aria-labelledby="grand-title">
+            <h3 id="grand-title" className="text-lg font-bold text-amber-950">🏆 รางวัลใหญ่</h3>
+            {grandWinner !== null ? (
+              <div role="status" className="rounded-xl bg-white p-3 text-center">
+                <p className="text-sm font-semibold text-[#55745d]">ผู้ได้รางวัลใหญ่</p>
+                <p className="mt-1 break-words text-2xl font-bold">{grandWinner}</p>
+                <p className="mt-2 text-sm">จับจาก {eligibility === "everyone" ? "ทุกคน" : "คนที่ยังไม่ได้รางวัล"} ({grandPool.length} คน)</p>
+              </div>
+            ) : (
+              <>
+                <fieldset className="space-y-2" disabled={grandPending || resetPending}>
+                  <legend className="mb-2 font-semibold">ใครมีสิทธิ์ลุ้นรางวัลใหญ่?</legend>
+                  {([
+                    ["everyone", "ทุกคนลุ้นใหม่", "รวมคนที่เคยได้รางวัลทั่วไปแล้ว"],
+                    ["not-yet-won", "เฉพาะคนที่ยังไม่ได้รางวัล", "ไม่รวมผู้ได้รางวัลทั่วไป"],
+                  ] as const).map(([value, title, description]) => (
+                    <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-amber-200 bg-white p-3">
+                      <input type="radio" name="grand-eligibility" className="mt-1 size-4 shrink-0 accent-[#2f7048]" value={value} checked={eligibility === value} onChange={() => setEligibility(value)} />
+                      <span>
+                        <span className="block font-semibold">{title}</span>
+                        <span className="block text-sm text-[#55745d]">{description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p role="status" className="text-sm font-semibold">
+                  {grandPool.length ? `มีสิทธิ์ลุ้น ${grandPool.length} คน` : "ทุกคนได้รางวัลทั่วไปแล้ว เลือก “ทุกคนลุ้นใหม่” เพื่อจับรางวัลใหญ่"}
+                </p>
+                {grandPending ? (
+                  <div className="space-y-2">
+                    <p className="text-sm">ยืนยันแล้วจะจับรางวัลใหญ่ 1 คนและปิดรอบ ผลรางวัลทั่วไปจะยังอยู่</p>
+                    {grandError && <p role="alert" className="text-sm font-semibold text-red-700">{grandError}</p>}
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={drawGrandPrize} className={primary}>ยืนยันจับรางวัลใหญ่</button>
+                      <button type="button" onClick={() => { setGrandPending(false); setGrandError(""); }} className={secondary}>กลับไปเลือก</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" disabled={grandPool.length === 0 || resetPending} onClick={() => setGrandPending(true)} className={`${primary} w-full`}>
+                    จับรางวัลใหญ่
+                  </button>
+                )}
+              </>
+            )}
+          </section>
           {resetPending ? (
             <div className="rounded-xl bg-[#f5f7ef] p-3">
               <p role="status" className="mb-2 text-sm">เริ่มรอบใหม่จะล้างผลจับรางวัล แต่เก็บรายชื่อเดิมไว้ให้แก้ได้</p>
@@ -148,7 +215,7 @@ function LuckyDraw() {
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setResetPending(true)} className={secondary}>เริ่มรอบใหม่</button>
+            <button type="button" disabled={grandPending} onClick={() => setResetPending(true)} className={`${secondary} disabled:opacity-60`}>เริ่มรอบใหม่</button>
           )}
         </div>
       )}

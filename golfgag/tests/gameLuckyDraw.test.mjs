@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { drawOne, parseNames, randomIndex, splitTeams } from "../src/app/game-lucky-draw/draw.ts";
+import { drawOne, grandPrizePool, parseNames, randomIndex, splitTeams } from "../src/app/game-lucky-draw/draw.ts";
 
 test("parses Thai names, trims whitespace, and rejects duplicate chances and invalid entries", () => {
   assert.deepEqual(parseNames(" ไอซ์ \r\n\r\n น้อย   หนึ่ง\rอาท "), ["ไอซ์", "น้อย หนึ่ง", "อาท"]);
@@ -42,4 +42,20 @@ test("rejects a random value outside the unbiased interval", () => {
   const mockCrypto = { getRandomValues: (target) => { target[0] = values.shift(); } };
   assert.equal(randomIndex(3, mockCrypto), 2);
   assert.equal(values.length, 0);
+});
+
+test("grand prize can bring a regular winner back without changing the regular results", () => {
+  const regularWinners = ["ไอซ์", "อาท"], remaining = ["น้อย"];
+  const all = grandPrizePool(remaining, regularWinners, "everyone");
+  assert.equal(all.length, 3);
+  assert.equal(new Set(all).size, 3);
+  assert.equal(drawOne(all, () => 0).winner, "ไอซ์");
+  assert.deepEqual(regularWinners, ["ไอซ์", "อาท"]);
+  assert.deepEqual(remaining, ["น้อย"]);
+  assert.deepEqual(grandPrizePool([], regularWinners, "everyone"), regularWinners);
+});
+
+test("grand prize can exclude regular winners, including when none are left", () => {
+  assert.deepEqual(grandPrizePool(["น้อย"], ["ไอซ์", "อาท"], "not-yet-won"), ["น้อย"]);
+  assert.equal(drawOne(grandPrizePool([], ["ไอซ์"], "not-yet-won")), null);
 });
