@@ -23,6 +23,20 @@ const messages: Record<string, string> = {
   ROUND_CLOSED: "ผู้จัดปิดการกรอกสกอร์แล้ว กรุณาอัปเดตสถานะ",
 };
 
+function relativeToPar(difference: number) {
+  return difference === 0 ? "E" : difference > 0 ? "+" + difference : String(difference);
+}
+
+function savedTotals(strokes: (number | null)[], pars: number[]) {
+  return strokes.reduce((total, value, index) => {
+    if (value !== null) {
+      total.strokes += value;
+      total.par += pars[index];
+    }
+    return total;
+  }, { strokes: 0, par: 0 });
+}
+
 function scoreAppearance(strokes: number | null, par: number) {
   if (strokes === null) return { label: "ยังไม่กรอกคะแนน", color: "border-gray-300 bg-white text-gray-800" };
   const difference = strokes - par;
@@ -33,7 +47,7 @@ function scoreAppearance(strokes: number | null, par: number) {
   if (difference === 0) return { label: "Par", color: "border-transparent bg-sky-600 text-white" };
   if (difference === 1) return { label: "Bogey", color: "border-transparent bg-gray-200 text-gray-900" };
   if (difference === 2) return { label: "Double Bogey", color: "border-transparent bg-gray-600 text-white" };
-  return { label: "+" + difference, color: "border-transparent bg-gray-950 text-white" };
+  return { label: difference === 3 ? "Triple Bogey" : "เกินพาร์", color: "border-transparent bg-gray-950 text-white" };
 }
 
 export default function TournamentStrokeRound({ id, owner, layouts, onStatusChange }: {
@@ -202,6 +216,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
   }
 
   const filled = round?.strokes?.filter(n => n !== null) ?? [];
+  const totals = savedTotals(round?.strokes ?? [], round?.pars ?? []);
   const allFilled = Boolean(round?.pars?.length && filled.length === round.pars.length);
   const inputChanged = input !== String(round?.strokes?.[hole - 1] ?? "");
 
@@ -304,7 +319,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
             )}
             {round.pars && round.strokes && (
               <div className="space-y-3">
-                <p className="text-sm font-bold text-green-950">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {filled.reduce((sum,n) => sum + n, 0)} สโตรก</p>
+                <p className="text-sm font-bold text-green-950">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {totals.strokes} สโตรก{filled.length > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}</p>
                 <div className="rounded-2xl border border-green-100 bg-white p-3 sm:p-4">
                   <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)] items-center gap-1 sm:gap-2">
                     <button type="button" disabled={pending || hole === 1} onClick={() => selectHole(hole - 1)}
@@ -344,7 +359,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-bold text-green-950">คะแนนของฉัน</p>
-                        <p className="text-xs text-gray-600" aria-live="polite">{appearance.label}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
+                        <p className="text-xs text-gray-600" aria-live="polite">{appearance.label}{score !== null && ` (${relativeToPar(score - par)})`}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <button type="button" aria-label="ลดสโตรก" onClick={() => stepScore(-1)} disabled={pending || stale || score == null || score <= 1}
@@ -365,7 +380,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                     </div>
                   </form>
                 ) : (
-                  <p className="rounded-xl bg-green-50 p-3 text-sm">คะแนนของฉัน หลุม {hole}: {round.strokes[hole-1] ?? "–"}</p>
+                  <p className="rounded-xl bg-green-50 p-3 text-sm">คะแนนของฉัน หลุม {hole}: {score ?? "–"}{score !== null && ` (${relativeToPar(score - par)})`}</p>
                 )}
                 {round.can_manage_submission && !round.submitted_at && allFilled && (
                   <div className="space-y-2 border-t border-green-200 pt-3 text-sm">
