@@ -74,7 +74,7 @@ export default function LoginPage() {
             </div>
           )}
 
-         <button
+         <button data-golf-button="primary"
   disabled={loading}
   type="submit"
   className="w-full rounded-xl bg-[#2f7048] py-3 font-semibold text-white disabled:opacity-50"

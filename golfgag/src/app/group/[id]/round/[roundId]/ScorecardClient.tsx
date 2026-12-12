@@ -795,7 +795,7 @@ async function saveManagedPlayers() {
         <p className="font-semibold text-red-600">
           {message || "ไม่พบข้อมูลรอบกอล์ฟ"}
         </p>
-        <button type="button" onClick={refreshScores} disabled={refreshing}
+        <button data-golf-button="secondary" type="button" onClick={refreshScores} disabled={refreshing}
           className="mt-3 rounded-lg border border-green-200 px-4 py-2 text-green-800">
           ลองโหลดข้อมูลอีกครั้ง
         </button>
@@ -808,7 +808,7 @@ async function saveManagedPlayers() {
       <div className="mx-auto max-w-2xl space-y-4">
         <section className="rounded-3xl bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <button
+            <button data-golf-button="secondary"
               type="button"
               onClick={() => {
                 window.location.href = "/";
@@ -819,7 +819,7 @@ async function saveManagedPlayers() {
               กลับหน้าหลัก
             </button>
 
-            <button
+            <button data-golf-button="secondary"
               type="button"
               onClick={() => {
                 window.location.href = `/group/${groupId}`;
@@ -845,10 +845,10 @@ async function saveManagedPlayers() {
   </p>
 
   {canChangeCourse && courseSlots.length > 0 && round.golf_course_id && (
-    <button type="button" onClick={openCourseManager} disabled={staleCourse || saving || refreshing || savingPlayers || changingCourse} className="rounded-lg border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 disabled:opacity-50">🔄 เปลี่ยน Course</button>
+    <button data-golf-button="secondary" type="button" onClick={openCourseManager} disabled={staleCourse || saving || refreshing || savingPlayers || changingCourse} className="rounded-lg border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 disabled:opacity-50">🔄 เปลี่ยน Course</button>
   )}
   {canManagePlayers && (
-    <button
+    <button data-golf-button="secondary"
       type="button"
       onClick={openPlayerManager}
       disabled={saving || refreshing || savingPlayers}
@@ -860,7 +860,7 @@ async function saveManagedPlayers() {
 </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <button
+            <button data-golf-button="choice" aria-expanded={showSummary}
               type="button"
               onClick={() => setShowSummary(!showSummary)}
               className="w-full rounded-xl bg-green-700 px-3 py-3 text-sm font-semibold text-white transition hover:bg-green-800"
@@ -868,7 +868,7 @@ async function saveManagedPlayers() {
               {showSummary ? "ซ่อนสรุป ▲" : "📊 สรุปคะแนน ▼"}
             </button>
 
-            <button
+            <button data-golf-button="choice" aria-expanded={showScorecard}
               type="button"
               onClick={() => setShowScorecard(!showScorecard)}
               className="w-full rounded-xl border border-green-700 bg-green-50 px-3 py-3 text-sm font-bold text-green-800 transition hover:bg-green-100"
@@ -877,7 +877,7 @@ async function saveManagedPlayers() {
             </button>
           </div>
         </section>
-{staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">Course มีการเปลี่ยนแปลงหรือข้อมูลไม่ครบ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button type="button" onClick={refreshScores} className="underline">โหลดข้อมูลล่าสุด</button></div>}
+{staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">Course มีการเปลี่ยนแปลงหรือข้อมูลไม่ครบ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button data-golf-button="text" type="button" onClick={refreshScores} className="underline">โหลดข้อมูลล่าสุด</button></div>}
 {showCourseManager && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div className="w-full max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl space-y-3 [color-scheme:light]">
@@ -892,7 +892,7 @@ async function saveManagedPlayers() {
         {courseOptions.filter(option=>option.hole_count===courseSlots.find(slot=>slot.order===courseOrder)?.layout.hole_count && !courseSlots.some(slot=>slot.layout.id===option.id) && option.hole_pars?.length===option.hole_count && option.hole_pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6)).map(option=><option key={option.id} value={option.id}>{option.layout_name}</option>)}
       </select>
       <p className="text-xs text-red-700">หากมีคะแนนในช่วงที่เปลี่ยน ระบบจะขอให้ยืนยันลบคะแนนของผู้เล่นทุกคนก่อน คะแนนช่วงอื่นจะคงเดิม</p>
-      <div className="flex gap-2"><button type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3 font-semibold text-gray-800 disabled:opacity-60">ยกเลิก</button><button type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 font-semibold text-white disabled:bg-gray-200 disabled:text-gray-600">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
+      <div className="flex gap-2"><button data-golf-button="secondary" type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3 font-semibold text-gray-800 disabled:opacity-60">ยกเลิก</button><button data-golf-button="primary" type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 font-semibold text-white disabled:bg-gray-200 disabled:text-gray-600">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
     </div>
   </div>
 )}
@@ -905,7 +905,7 @@ async function saveManagedPlayers() {
           👥 จัดการผู้เล่น
         </h2>
 
-        <button
+        <button data-golf-button="icon"
           type="button"
           disabled={savingPlayers}
           onClick={() => setShowPlayerManager(false)}
@@ -992,7 +992,7 @@ async function saveManagedPlayers() {
       )}
 
       <div className="mt-4 flex gap-2">
-        <button
+        <button data-golf-button="secondary"
           type="button"
           disabled={savingPlayers}
           onClick={() => setShowPlayerManager(false)}
@@ -1001,7 +1001,7 @@ async function saveManagedPlayers() {
           ยกเลิก
         </button>
 
-        <button
+        <button data-golf-button="primary"
           type="button"
           disabled={
             savingPlayers ||
@@ -1110,7 +1110,7 @@ async function saveManagedPlayers() {
           <>
             <section className="rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-3">
-                <button
+                <button data-golf-button="secondary"
                   type="button"
                   disabled={currentHoleIndex === 0}
                   onClick={() =>
@@ -1132,7 +1132,7 @@ async function saveManagedPlayers() {
                   </p>
                 </div>
 
-                <button
+                <button data-golf-button="primary"
                   type="button"
                   disabled={currentHoleIndex === holes.length - 1}
                   onClick={() =>
@@ -1157,7 +1157,7 @@ async function saveManagedPlayers() {
 
               <div className="mt-4 grid grid-cols-9 gap-1.5">
                 {holes.map((hole, index) => (
-                  <button
+                  <button data-golf-button="compact-choice" aria-pressed={index === currentHoleIndex}
                     key={hole.number}
                     type="button"
                     onClick={() => setCurrentHoleIndex(index)}
@@ -1180,7 +1180,7 @@ async function saveManagedPlayers() {
                     ตั้งค่า Par ทุกหลุม
                   </h2>
 
-                  <button
+                  <button data-golf-button="secondary"
                     type="button"
                     onClick={() => setShowParEditor(false)}
                     className="text-sm font-semibold text-gray-500"
@@ -1233,7 +1233,7 @@ async function saveManagedPlayers() {
                 </div>
 
                 <div className="mt-4 flex gap-2">
-                  <button
+                  <button data-golf-button="secondary"
                     type="button"
                     onClick={() => setShowParEditor(false)}
                     disabled={savingPars}
@@ -1242,7 +1242,7 @@ async function saveManagedPlayers() {
                     ยกเลิก
                   </button>
 
-                  <button
+                  <button data-golf-button="primary"
                     type="button"
                     onClick={savePars}
                     disabled={savingPars}
@@ -1305,7 +1305,7 @@ async function saveManagedPlayers() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
-                        <button
+                        <button data-golf-button="icon"
                           type="button"
                           onClick={() =>
                             changeScore(player.id, currentHole.number, -1)
@@ -1332,7 +1332,7 @@ async function saveManagedPlayers() {
                           className={`h-11 w-14 rounded-xl text-center text-xl font-bold outline-none focus:ring-2 focus:ring-green-200 ${scoreClass}`}
                         />
 
-                        <button
+                        <button data-golf-button="icon"
                           type="button"
                           onClick={() =>
                             changeScore(player.id, currentHole.number, 1)
@@ -1349,7 +1349,7 @@ async function saveManagedPlayers() {
             </section>
 
             <section className="rounded-2xl bg-white p-4 shadow-sm">
-              <button
+              <button data-golf-button="secondary"
                 type="button"
                 onClick={refreshScores}
                 disabled={refreshing}
@@ -1358,7 +1358,7 @@ async function saveManagedPlayers() {
                 {refreshing ? "กำลัง Update..." : "🔄 Update คะแนนล่าสุด"}
               </button>
 
-              <button
+              <button data-golf-button="primary"
                 type="button"
                 onClick={saveAllScores}
                 disabled={saving || staleCourse || refreshing || changingCourse}

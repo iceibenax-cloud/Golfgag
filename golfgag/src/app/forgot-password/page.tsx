@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
           className="w-full rounded-xl border border-gray-200 px-4 py-3"
         />
 
-        <button
+        <button data-golf-button="primary"
           onClick={sendResetLink}
           disabled={loading}
           className="mt-5 w-full rounded-xl bg-[#2f7048] py-3 font-semibold text-white disabled:opacity-50"

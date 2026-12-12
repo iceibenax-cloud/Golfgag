@@ -102,13 +102,13 @@ export default function TournamentScoreReview({ id, stableford = false, onAmend 
 
   return (
     <section aria-label="ตรวจสกอร์" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
-      <button type="button" onClick={() => setOpen(v => !v)} disabled={saving} aria-expanded={open}
+      <button data-golf-button="secondary" type="button" onClick={() => setOpen(v => !v)} disabled={saving} aria-expanded={open}
         className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold">{open ? "ซ่อนตรวจสกอร์" : "ตรวจและแก้สกอร์"}</button>
       {open && (
         <>
           <div className="flex gap-3 text-sm">
-            {key && <button type="button" disabled={saving} onClick={() => selectCard(null)} className="min-h-11 font-semibold underline">กลับไปรายชื่อ</button>}
-            <button type="button" disabled={saving || loading} onClick={() => setRefresh(n => n + 1)} className="min-h-11 font-semibold underline">โหลดข้อมูลใหม่</button>
+            {key && <button data-golf-button="text" type="button" disabled={saving} onClick={() => selectCard(null)} className="min-h-11 font-semibold underline">กลับไปรายชื่อ</button>}
+            <button data-golf-button="text" type="button" disabled={saving || loading} onClick={() => setRefresh(n => n + 1)} className="min-h-11 font-semibold underline">โหลดข้อมูลใหม่</button>
           </div>
           {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
           {notice && <p role="status" className="text-sm font-semibold text-green-800">{notice}</p>}
@@ -117,15 +117,15 @@ export default function TournamentScoreReview({ id, stableford = false, onAmend 
               <p className="text-sm text-gray-700">เลือกผู้เล่นเพื่อตรวจสกอร์รายหลุมและดูประวัติ</p>
               <ul className="space-y-1">
                 {list.players.map(p => <li key={p.review_key}>
-                  <button type="button" onClick={() => selectCard(p.review_key)}
+                  <button data-golf-button="secondary" type="button" onClick={() => selectCard(p.review_key)}
                     className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-green-100 px-3 text-left text-sm">
                     <span className="break-words font-semibold">{p.name}</span><span className="shrink-0">{p.played}/{list.holes} หลุม</span>
                   </button>
                 </li>)}
               </ul>
               <div className="flex justify-between gap-2 text-sm">
-                {page > 0 && <button type="button" onClick={() => setPage(n => n - 1)} className="min-h-11 underline">ก่อนหน้า</button>}
-                {(page+1)*25 < list.player_count && <button type="button" onClick={() => setPage(n => n + 1)} className="ml-auto min-h-11 underline">ถัดไป</button>}
+                {page > 0 && <button data-golf-button="text" type="button" onClick={() => setPage(n => n - 1)} className="min-h-11 underline">ก่อนหน้า</button>}
+                {(page+1)*25 < list.player_count && <button data-golf-button="text" type="button" onClick={() => setPage(n => n + 1)} className="ml-auto min-h-11 underline">ถัดไป</button>}
               </div>
             </>
           ) : card && (
@@ -134,7 +134,7 @@ export default function TournamentScoreReview({ id, stableford = false, onAmend 
               {card.published && <p className="text-sm text-amber-900">ประกาศผลแล้ว ดูได้อย่างเดียว ถ้าต้องแก้ ให้ซ่อนประกาศผลก่อน</p>}
               <div className="grid grid-cols-4 gap-1 sm:grid-cols-6" aria-label="เลือกหลุมของผู้เล่น">
                 {card.pars.map((_,i) => (
-                  <button type="button" key={i} disabled={saving} aria-label={"หลุม " + (i+1)} aria-pressed={hole===i+1}
+                  <button data-golf-button="compact-choice" type="button" key={i} disabled={saving} aria-label={"หลุม " + (i+1)} aria-pressed={hole===i+1}
                     onClick={() => { setHole(i+1); setScore(""); setReason(""); setNotice(""); }}
                     className={"min-h-11 rounded-lg border text-xs " + (hole===i+1 ? "border-green-800 bg-green-100 font-bold" : "border-green-200")}>
                     {i+1}<span className="block text-sm">{card.scores[i] === 0 ? "×" : card.scores[i] ?? "–"}</span>
@@ -155,10 +155,10 @@ export default function TournamentScoreReview({ id, stableford = false, onAmend 
                       className="block w-full rounded-lg border border-green-200 bg-white p-2" />
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    <button type="submit" disabled={stale || saving} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">บันทึกการแก้สกอร์</button>
-                    {stableford && <button type="button" disabled={stale || saving} onClick={() => amend(false, true)}
+                    <button data-golf-button="primary" type="submit" disabled={stale || saving} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">บันทึกการแก้สกอร์</button>
+                    {stableford && <button data-golf-button="secondary" type="button" disabled={stale || saving} onClick={() => amend(false, true)}
                       className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-semibold">แก้เป็นเก็บลูก</button>}
-                    {card.scores[hole-1] != null && <button type="button" disabled={stale || saving} onClick={() => amend(true)}
+                    {card.scores[hole-1] != null && <button data-golf-button="text-danger" type="button" disabled={stale || saving} onClick={() => amend(true)}
                       className="min-h-11 px-2 text-sm font-semibold text-red-800 underline">ลบสกอร์หลุมนี้</button>}
                   </div>
                 </form>
@@ -172,8 +172,8 @@ export default function TournamentScoreReview({ id, stableford = false, onAmend 
                 </li>)}
               </ul> : <p className="text-sm text-gray-600">ยังไม่มีการแก้สกอร์</p>}
               <div className="flex justify-between gap-2 text-sm">
-                {historyPage > 0 && <button type="button" disabled={saving} onClick={() => setHistoryPage(n => n - 1)} className="min-h-11 underline">ประวัติหน้าก่อน</button>}
-                {(historyPage+1)*20 < card.history_count && <button type="button" disabled={saving} onClick={() => setHistoryPage(n => n + 1)} className="ml-auto min-h-11 underline">ประวัติหน้าถัดไป</button>}
+                {historyPage > 0 && <button data-golf-button="text" type="button" disabled={saving} onClick={() => setHistoryPage(n => n - 1)} className="min-h-11 underline">ประวัติหน้าก่อน</button>}
+                {(historyPage+1)*20 < card.history_count && <button data-golf-button="text" type="button" disabled={saving} onClick={() => setHistoryPage(n => n + 1)} className="ml-auto min-h-11 underline">ประวัติหน้าถัดไป</button>}
               </div>
             </>
           )}

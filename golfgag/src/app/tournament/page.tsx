@@ -233,7 +233,7 @@ export default function TournamentPage() {
           <p className="mt-1 text-xs font-semibold text-green-800">สมัครแล้ว</p>
         )}
 
-        <Link
+        <Link data-golf-button="secondary"
           href={`/tournament/${item.id}`}
           className="mt-3 inline-flex rounded-xl border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-800"
         >
@@ -244,7 +244,7 @@ export default function TournamentPage() {
           item.status === "draft" && (
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-green-100 pt-3">
 
-              <button
+              <button data-golf-button="secondary"
                 type="button"
                 onClick={() => {
                   window.location.href =
@@ -255,7 +255,7 @@ export default function TournamentPage() {
                 ✏️ แก้ไข
               </button>
 
-              <button
+              <button data-golf-button="danger-soft"
                 type="button"
                 onClick={() => openDelete(item)}
                 className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100"
@@ -274,7 +274,7 @@ export default function TournamentPage() {
       <div className="mx-auto max-w-2xl space-y-5">
 
         <div className="flex items-center gap-3">
-          <Link
+          <Link data-golf-button="secondary"
             href="/"
             className="rounded-xl bg-white px-4 py-2 font-bold shadow-sm"
           >
@@ -303,7 +303,7 @@ export default function TournamentPage() {
 
         <div className="grid grid-cols-2 gap-3">
 
-          <a
+          <a data-golf-button="card"
             href="/tournament/create"
             className="rounded-2xl bg-[#2f7048] p-5 text-center text-white shadow-sm"
           >
@@ -316,7 +316,7 @@ export default function TournamentPage() {
             </p>
           </a>
 
-          <a
+          <a data-golf-button="card"
             href="#public-tournaments"
             className="rounded-2xl border border-green-100 bg-white p-5 text-center shadow-sm"
           >
@@ -344,7 +344,7 @@ export default function TournamentPage() {
 
           <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#f5f7ef] p-1">
             {tabs.map((item) => (
-              <button
+              <button data-golf-button="choice" aria-pressed={tab === item.id}
                 key={item.id}
                 type="button"
                 onClick={() => {
@@ -477,7 +477,7 @@ export default function TournamentPage() {
 
                 <div className="mt-5 grid grid-cols-2 gap-3">
 
-                  <button
+                  <button data-golf-button="secondary"
                     type="button"
                     disabled={deleting}
                     onClick={closeDelete}
@@ -486,7 +486,7 @@ export default function TournamentPage() {
                     ยกเลิก
                   </button>
 
-                  <button
+                  <button data-golf-button="danger"
                     type="submit"
                     disabled={deleting || pin.length !== 4}
                     className="rounded-xl bg-red-600 p-3 font-bold text-white disabled:opacity-50"

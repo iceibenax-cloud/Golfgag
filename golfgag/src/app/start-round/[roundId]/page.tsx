@@ -440,7 +440,7 @@ function CasualScorecardContent() {
         <p className="font-semibold text-red-600">
           {message || "ไม่พบข้อมูลรอบกอล์ฟ"}
         </p>
-        <button
+        <button data-golf-button="secondary"
           type="button"
           onClick={() => router.push("/start-round")}
           className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048]"
@@ -457,7 +457,7 @@ function CasualScorecardContent() {
       <div className="mx-auto max-w-2xl space-y-4">
         <section className="rounded-3xl bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <button
+            <button data-golf-button="secondary"
               type="button"
               onClick={() => router.push("/")}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048] transition hover:bg-[#d5e6d2]"
@@ -466,7 +466,7 @@ function CasualScorecardContent() {
               กลับหน้าหลัก
             </button>
 
-            <button
+            <button data-golf-button="secondary"
               type="button"
               onClick={() => router.push("/start-round")}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048] transition hover:bg-[#d5e6d2]"
@@ -488,9 +488,9 @@ function CasualScorecardContent() {
             📅 {round.play_date} · {holes.length} หลุม · {players.length} คน
           </p>
 
-          <button type="button" disabled={saving || changingCourse || staleCourse} onClick={openCourseManager} className="mt-3 rounded-xl border border-green-700 bg-green-50 px-3 py-2 text-sm font-bold text-green-800 disabled:opacity-60">🔄 เปลี่ยน Course</button>
+          <button data-golf-button="secondary" type="button" disabled={saving || changingCourse || staleCourse} onClick={openCourseManager} className="mt-3 rounded-xl border border-green-700 bg-green-50 px-3 py-2 text-sm font-bold text-green-800 disabled:opacity-60">🔄 เปลี่ยน Course</button>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <button
+            <button data-golf-button="choice" aria-expanded={showSummary}
               type="button"
               onClick={() => setShowSummary(!showSummary)}
               className="w-full rounded-xl bg-green-700 px-3 py-3 text-sm font-semibold text-white transition hover:bg-green-800"
@@ -498,7 +498,7 @@ function CasualScorecardContent() {
               {showSummary ? "ซ่อนสรุป ▲" : "📊 สรุปคะแนน ▼"}
             </button>
 
-            <button
+            <button data-golf-button="choice" aria-expanded={showScorecard}
               type="button"
               onClick={() => setShowScorecard(!showScorecard)}
               className="w-full rounded-xl border border-green-700 bg-green-50 px-3 py-3 text-sm font-bold text-green-800 transition hover:bg-green-100"
@@ -508,7 +508,7 @@ function CasualScorecardContent() {
           </div>
         </section>
 
-        {staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button type="button" className="underline" onClick={() => { if (!hasUnsavedScores() || window.confirm("ละทิ้งคะแนนที่ยังไม่ได้บันทึก?")) loadScorecard(); }}>โหลดข้อมูลล่าสุด</button></div>}
+        {staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button data-golf-button="text" type="button" className="underline" onClick={() => { if (!hasUnsavedScores() || window.confirm("ละทิ้งคะแนนที่ยังไม่ได้บันทึก?")) loadScorecard(); }}>โหลดข้อมูลล่าสุด</button></div>}
 {showCourseManager && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div className="w-full max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl space-y-3 [color-scheme:light]">
@@ -523,7 +523,7 @@ function CasualScorecardContent() {
         {courseOptions.filter(option=>option.hole_count===courseSlots.find(slot=>slot.order===courseOrder)?.layout.hole_count && !courseSlots.some(slot=>slot.layout.id===option.id) && option.hole_pars?.length===option.hole_count && option.hole_pars.every(p=>Number.isInteger(p)&&p>=3&&p<=6)).map(option=><option key={option.id} value={option.id}>{option.layout_name}</option>)}
       </select>
       <p className="text-xs text-red-700">หากมีคะแนนในช่วงที่เปลี่ยน ระบบจะขอให้ยืนยันลบคะแนนของผู้เล่นทุกคนก่อน คะแนนช่วงอื่นจะคงเดิม</p>
-      <div className="flex gap-2"><button type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3 font-semibold text-gray-800 disabled:opacity-60">ยกเลิก</button><button type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 font-semibold text-white disabled:bg-gray-200 disabled:text-gray-600">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
+      <div className="flex gap-2"><button data-golf-button="secondary" type="button" disabled={changingCourse} onClick={()=>setShowCourseManager(false)} className="flex-1 rounded-xl bg-gray-100 p-3 font-semibold text-gray-800 disabled:opacity-60">ยกเลิก</button><button data-golf-button="primary" type="button" disabled={changingCourse || staleCourse || !newCourseId} onClick={changeCourse} className="flex-1 rounded-xl bg-green-700 p-3 font-semibold text-white disabled:bg-gray-200 disabled:text-gray-600">{changingCourse?"กำลังเปลี่ยน...":"ยืนยันเปลี่ยน"}</button></div>
     </div>
   </div>
 )}
@@ -626,7 +626,7 @@ function CasualScorecardContent() {
           <>
             <section className="rounded-2xl bg-white p-4 shadow-sm">
               <div className="flex items-center justify-between gap-3">
-                <button
+                <button data-golf-button="secondary"
                   type="button"
                   disabled={currentHoleIndex === 0}
                   onClick={() =>
@@ -646,7 +646,7 @@ function CasualScorecardContent() {
                   </p>
                 </div>
 
-                <button
+                <button data-golf-button="primary"
                   type="button"
                   disabled={currentHoleIndex === holes.length - 1}
                   onClick={() =>
@@ -670,7 +670,7 @@ function CasualScorecardContent() {
 
               <div className="mt-4 grid grid-cols-9 gap-1.5">
                 {holes.map((hole, index) => (
-                  <button
+                  <button data-golf-button="compact-choice" aria-pressed={index === currentHoleIndex}
                     key={hole.number}
                     type="button"
                     onClick={() => setCurrentHoleIndex(index)}
@@ -744,7 +744,7 @@ function CasualScorecardContent() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
-                        <button
+                        <button data-golf-button="icon"
                           type="button"
                           onClick={() =>
                             changeScore(player.id, currentHole.number, -1)
@@ -771,7 +771,7 @@ function CasualScorecardContent() {
                           className={`h-11 w-14 rounded-xl text-center text-xl font-bold outline-none focus:ring-2 focus:ring-green-200 ${scoreClass}`}
                         />
 
-                        <button
+                        <button data-golf-button="icon"
                           type="button"
                           onClick={() =>
                             changeScore(player.id, currentHole.number, 1)
@@ -788,7 +788,7 @@ function CasualScorecardContent() {
             </section>
 
             <section className="rounded-2xl bg-white p-4 shadow-sm">
-              <button
+              <button data-golf-button="primary"
                 type="button"
                 onClick={saveAllScores}
                 disabled={saving}

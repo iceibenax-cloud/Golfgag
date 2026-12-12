@@ -46,7 +46,7 @@ function Standings({ groupId, holes, period }: { groupId: string; holes: 9 | 18;
     <section aria-label={`อันดับ ${holes} หลุม`} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-bold">อันดับ {holes} หลุม</h2>
-        <button
+        <button data-golf-button="text"
           type="button"
           disabled={result.state === "loading"}
           onClick={() => { setResult({ state: "loading" }); setVersion((v) => v + 1); }}
@@ -128,7 +128,7 @@ export default function RankingClient() {
       {groups.state === "loading" && <p role="status">กำลังโหลดก๊วน…</p>}
       {groups.state === "login" && <p><Link className="font-bold underline" href="/login">เข้าสู่ระบบ</Link> เพื่อดูอันดับในก๊วนของคุณ</p>}
       {groups.state === "error" && (
-        <p role="alert">โหลดก๊วนไม่สำเร็จ <button type="button" className="min-h-11 font-bold underline" onClick={() => { setGroups({ state: "loading" }); setVersion((v) => v+1); }}>ลองใหม่</button></p>
+        <p role="alert">โหลดก๊วนไม่สำเร็จ <button data-golf-button="text" type="button" className="min-h-11 font-bold underline" onClick={() => { setGroups({ state: "loading" }); setVersion((v) => v+1); }}>ลองใหม่</button></p>
       )}
       {groups.state === "ready" && (groups.data.length === 0 ? (
         <p>ยังไม่มีก๊วน <Link className="font-bold underline" href="/group">ไปที่ก๊วนของฉัน</Link></p>
@@ -142,7 +142,7 @@ export default function RankingClient() {
           </label>
           <div role="group" aria-label="จำนวนหลุม" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef5ea] p-2">
             {([18, 9] as const).map((size) => (
-              <button key={size} type="button" aria-pressed={size === holes} onClick={() => setHoles(size)}
+              <button data-golf-button="choice" key={size} type="button" aria-pressed={size === holes} onClick={() => setHoles(size)}
                 className={`min-h-11 rounded-xl px-2 font-bold ${size === holes ? "bg-[#2f7048] text-white" : ""}`}>{size} หลุม</button>
             ))}
           </div>
@@ -150,7 +150,7 @@ export default function RankingClient() {
             <p id="rank-period-label" className="mb-1 text-sm font-semibold">ช่วงเวลา</p>
             <div role="group" aria-labelledby="rank-period-label" className="grid grid-cols-3 gap-1 rounded-2xl bg-[#eef5ea] p-2">
               {periods.map(({ value, label }) => (
-                <button key={value} type="button" aria-pressed={value === period} onClick={() => setPeriod(value)}
+                <button data-golf-button="choice" key={value} type="button" aria-pressed={value === period} onClick={() => setPeriod(value)}
                   className={`min-h-11 rounded-xl px-1 text-sm font-bold ${value === period ? "bg-[#2f7048] text-white" : ""}`}>
                   {label}
                 </button>

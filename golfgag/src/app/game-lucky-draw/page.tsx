@@ -11,7 +11,7 @@ export default function GameLuckyDrawPage() {
   return (
     <main lang="th" className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-2xl space-y-5">
-        <Link href="/" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+        <Link data-golf-button="secondary" href="/" className="inline-flex items-center px-3 text-sm">
           ← กลับเมนูหลัก
         </Link>
         <header className="rounded-3xl bg-[#244b35] p-6 text-white shadow-sm">

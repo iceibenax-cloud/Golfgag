@@ -219,7 +219,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
     <section id="tournament-gross-ranking" tabIndex={-1} aria-label={"ตารางอันดับ " + modeLabel} className="scroll-mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm focus-visible:outline-2 focus-visible:outline-green-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">{data?.live ? "Leaderboard สด · " + modeLabel : "ตารางอันดับ " + modeLabel}</h2>
-        <button type="button" disabled={loading || working} onClick={() => jump(0)}
+        <button data-golf-button="text" type="button" disabled={loading || working} onClick={() => jump(0)}
           className="min-h-11 text-sm font-semibold underline disabled:opacity-50">อัปเดตอันดับ</button>
       </div>
       {notice && <p role="status" className="text-sm font-semibold text-green-800">{notice}</p>}
@@ -259,31 +259,31 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
               </div>
             ) : <p className="text-sm">ยังไม่มีผู้เล่นที่จัดอันดับได้</p>}
             <div className="flex justify-between gap-2">
-              {page > 0 && <button type="button" disabled={working} onClick={() => jump(page-1)} className="min-h-11 text-sm font-semibold underline">ก่อนหน้า</button>}
-              {(page+1)*PAGE_SIZE < data.row_count && <button type="button" disabled={working} onClick={() => jump(page+1)} className="ml-auto min-h-11 text-sm font-semibold underline">ถัดไป</button>}
+              {page > 0 && <button data-golf-button="text" type="button" disabled={working} onClick={() => jump(page-1)} className="min-h-11 text-sm font-semibold underline">ก่อนหน้า</button>}
+              {(page+1)*PAGE_SIZE < data.row_count && <button data-golf-button="text" type="button" disabled={working} onClick={() => jump(page+1)} className="ml-auto min-h-11 text-sm font-semibold underline">ถัดไป</button>}
             </div>
             {owner && (
               <div className="space-y-2 border-t border-green-100 pt-3">
                 <p className="text-xs text-gray-600">{data.published ? "ผู้เล่นในรอบนี้ดูผลได้แล้ว" : data.live ? "ผู้สมัครรายการนี้ดูอันดับสดได้" : "ตอนนี้เฉพาะผู้จัดที่เห็นอันดับ"}</p>
                 {liveRound && !data.final && (
-                  <button type="button" disabled={working} onClick={() => toggleLive(!data.live)}
+                  <button data-golf-button="secondary" type="button" disabled={working} onClick={() => toggleLive(!data.live)}
                     className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">
                     {data.live ? "ปิด Leaderboard สด" : "เปิด Leaderboard สด"}
                   </button>
                 )}
                 {data.final && (
                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <button type="button" disabled={working || exporting} onClick={exportResults}
+                    <button data-golf-button="secondary" type="button" disabled={working || exporting} onClick={exportResults}
                       className="min-h-11 rounded-xl border border-green-200 px-3 font-bold disabled:opacity-50">
                       {exporting ? "กำลังเตรียมไฟล์..." : download?.refreshAt === refresh ? "สร้างไฟล์ผลใหม่" : "เตรียมไฟล์สำหรับ Excel"}
                     </button>
-                    {download?.refreshAt === refresh && <a href={download.href} download={download.filename}
+                    {download?.refreshAt === refresh && <a data-golf-button="primary" href={download.href} download={download.filename}
                       className="inline-flex min-h-11 items-center rounded-xl bg-green-800 px-3 font-bold text-white">ดาวน์โหลด CSV</a>}
                   </div>
                 )}
                 {data.final && data.published && (
                   <div className="space-y-2">
-                    <button type="button" disabled={working || preparingShare} onClick={prepareShare}
+                    <button data-golf-button="secondary" type="button" disabled={working || preparingShare} onClick={prepareShare}
                       className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">
                       {preparingShare ? "กำลังเตรียมข้อความ..." : "เตรียมสรุปส่ง LINE"}
                     </button>
@@ -291,15 +291,15 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
                       <div className="space-y-2">
                         <textarea ref={shareBox} readOnly rows={7} aria-label="ข้อความสรุปผลสำหรับ LINE" value={shareDraft.text}
                           className="block w-full rounded-xl border border-green-200 p-2 text-sm" />
-                        <button type="button" disabled={working} onClick={copyShare}
+                        <button data-golf-button="primary" type="button" disabled={working} onClick={copyShare}
                           className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">คัดลอกข้อความ</button>
                       </div>
                     )}
                   </div>
                 )}
-                {data.published ? <button type="button" disabled={working || preparingShare} onClick={() => publish(false)}
+                {data.published ? <button data-golf-button="secondary" type="button" disabled={working || preparingShare} onClick={() => publish(false)}
                   className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">ซ่อนประกาศผล</button>
-                  : data.final && <button type="button" disabled={working || !data.can_publish} onClick={() => publish(true)}
+                  : data.final && <button data-golf-button="primary" type="button" disabled={working || !data.can_publish} onClick={() => publish(true)}
                     className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">ประกาศผลให้ผู้เล่น</button>}
               </div>
             )}

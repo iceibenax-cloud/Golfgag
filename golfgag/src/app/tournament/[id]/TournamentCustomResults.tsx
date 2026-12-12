@@ -94,7 +94,7 @@ export default function TournamentCustomResults({ id, owner, refresh, onChange }
   return <section id="tournament-custom-results" tabIndex={-1} className="scroll-mt-4 space-y-4 rounded-3xl bg-white p-5 shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-bold">กติกาและผลแบบ Custom</h2>
-      <button type="button" className={button} disabled={loading||busy} onClick={()=>{resetEntry();void load();}}>อัปเดตผล</button>
+      <button data-golf-button="secondary" type="button" className={button} disabled={loading||busy} onClick={()=>{resetEntry();void load();}}>อัปเดตผล</button>
     </div>
     {loading&&<p role="status" className="text-sm">กำลังโหลด…</p>}
     {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
@@ -110,7 +110,7 @@ export default function TournamentCustomResults({ id, owner, refresh, onChange }
             <option value="high">คะแนนมากที่สุดชนะ</option><option value="low">คะแนนน้อยที่สุดชนะ</option>
           </select>
         </label>
-        <button className={button} disabled={busy||loading}>บันทึกกติกา</button>
+        <button data-golf-button="primary" className={button} disabled={busy||loading}>บันทึกกติกา</button>
       </form> : data.rules&&<p className="whitespace-pre-wrap break-words text-sm">{data.rules}</p>}
       {owner&&!data.published&&data.can_enter&&data.rules&&<form className="space-y-2 rounded-xl bg-green-50 p-3" onSubmit={e=>{e.preventDefault();void mutate("score");}}>
         {data.team ? <label className="block text-sm font-semibold">ชื่อทีม <span className="font-normal">(ผู้สมัครจะเห็นเมื่อประกาศ)</span>
@@ -124,24 +124,24 @@ export default function TournamentCustomResults({ id, owner, refresh, onChange }
         <label className="block text-sm font-semibold">คะแนนรวม
           <input className={field} type="number" min={-100000} max={100000} step={1} required disabled={busy||loading} value={score} onChange={e=>setScore(e.target.value)}/>
         </label>
-        <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||loading}>บันทึกคะแนนรวม</button>
-          {editKey&&<button type="button" className={button} disabled={busy} onClick={resetEntry}>ยกเลิกแก้ไข</button>}</div>
+        <div className="flex flex-wrap gap-2"><button data-golf-button="primary" className={primary} disabled={busy||loading}>บันทึกคะแนนรวม</button>
+          {editKey&&<button data-golf-button="secondary" type="button" className={button} disabled={busy} onClick={resetEntry}>ยกเลิกแก้ไข</button>}</div>
       </form>}
       {data.rows.length>0&&<ol className="divide-y divide-green-100">
         {data.rows.map((r,i)=><li key={r.key??i} className="flex flex-wrap items-center gap-2 py-2 text-sm">
           <span className="flex-1 break-words">{r.place}. {r.name}</span><strong>{r.score}</strong>
-          {owner&&!data.published&&data.can_enter&&r.key&&<><button type="button" className={button} disabled={busy||loading} onClick={()=>{setEditKey(r.key);setPlayer(r.player_key??"");setTeam(data.team?r.name:"");setScore(String(r.score));}}>แก้ไข</button>
-          <button type="button" className={button} disabled={busy||loading} onClick={()=>{if(window.confirm("ลบคะแนนนี้หรือไม่?"))void mutate("delete",r.key);}}>ลบ</button></>}
+          {owner&&!data.published&&data.can_enter&&r.key&&<><button data-golf-button="secondary" type="button" className={button} disabled={busy||loading} onClick={()=>{setEditKey(r.key);setPlayer(r.player_key??"");setTeam(data.team?r.name:"");setScore(String(r.score));}}>แก้ไข</button>
+          <button data-golf-button="danger-soft" type="button" className={button} disabled={busy||loading} onClick={()=>{if(window.confirm("ลบคะแนนนี้หรือไม่?"))void mutate("delete",r.key);}}>ลบ</button></>}
         </li>)}
       </ol>}
       {owner&&data.published&&<TournamentShareResults title="ผลการแข่งขัน Custom" rows={data.rows.map(r=>`${r.place}. ${r.name} · ${r.score}`)} />}
       {!owner&&!data.published&&<p className="text-sm">ผู้จัดยังไม่ประกาศผล</p>}
       {owner&&(data.published||(data.can_enter&&data.rows.length>0))&&<div className="flex flex-wrap gap-2">
-        {data.published&&<button type="button" className={button} onClick={download}>ดาวน์โหลด CSV</button>}
+        {data.published&&<button data-golf-button="secondary" type="button" className={button} onClick={download}>ดาวน์โหลด CSV</button>}
         {confirm ? <><p className="w-full text-sm">{confirm==="publish"?"เมื่อประกาศ ผู้สมัครจะเห็นอันดับและระบบจะปิดการแข่งขัน":"ระบบจะซ่อนอันดับจากผู้สมัคร แต่จะไม่เปิดรับสมัครใหม่"}</p>
-          <button type="button" className={primary} disabled={busy||loading} onClick={()=>void mutate(confirm)}>ยืนยัน{confirm==="publish"?"ประกาศผล":"ซ่อนผล"}</button>
-          <button type="button" className={button} disabled={busy} onClick={()=>setConfirm(null)}>ยกเลิก</button>
-        </> : <button type="button" className={primary} disabled={busy||loading} onClick={()=>setConfirm(data.published?"hide":"publish")}>{data.published?"ซ่อนผลเพื่อแก้ไข":"ประกาศผลให้ผู้เล่น"}</button>}
+          <button data-golf-button="primary" type="button" className={primary} disabled={busy||loading} onClick={()=>void mutate(confirm)}>ยืนยัน{confirm==="publish"?"ประกาศผล":"ซ่อนผล"}</button>
+          <button data-golf-button="secondary" type="button" className={button} disabled={busy} onClick={()=>setConfirm(null)}>ยกเลิก</button>
+        </> : <button data-golf-button="primary" type="button" className={primary} disabled={busy||loading} onClick={()=>setConfirm(data.published?"hide":"publish")}>{data.published?"ซ่อนผลเพื่อแก้ไข":"ประกาศผลให้ผู้เล่น"}</button>}
       </div>}
     </div>}
   </section>;

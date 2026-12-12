@@ -22,12 +22,12 @@ export default function TournamentShareResults({ title, rows }: { title: string;
     }
   }
   return <div className="space-y-2">
-    <button className={button} type="button" aria-expanded={shown} onClick={()=>{setNotice("");setShown(v=>!v);}}>
+    <button data-golf-button="secondary" className={button} type="button" aria-expanded={shown} onClick={()=>{setNotice("");setShown(v=>!v);}}>
       {shown?"ปิดข้อความสรุป":"เตรียมสรุปส่ง LINE"}
     </button>
     {shown&&<>
       <textarea className="block w-full rounded-xl border border-green-200 p-2 text-sm" aria-label="ข้อความสรุปผลสำหรับ LINE" readOnly ref={preview} rows={6} value={text}/>
-      <button className={button} type="button" onClick={()=>void copy()}>คัดลอกข้อความ</button>
+      <button data-golf-button="secondary" className={button} type="button" onClick={()=>void copy()}>คัดลอกข้อความ</button>
     </>}
     {notice&&<p role="status" className="text-sm text-green-800">{notice}</p>}
   </div>;

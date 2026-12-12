@@ -77,7 +77,7 @@ export default function TournamentNetHandicaps({ id, refresh }: { id: string; re
     <section aria-label="แต้มต่อการแข่งขัน Net" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">แต้มต่อการแข่งขัน Net</h2>
-        <button type="button" disabled={saving || loading} onClick={() => { setNotice(""); setRevision(n => n + 1); }}
+        <button data-golf-button="text" type="button" disabled={saving || loading} onClick={() => { setNotice(""); setRevision(n => n + 1); }}
           className="min-h-11 text-sm font-semibold underline disabled:opacity-50">อัปเดตรายชื่อแต้มต่อ</button>
       </div>
       <p className="text-xs text-gray-700">กรอกแต้มต่อที่ใช้จริงให้ทุกคนที่เช็กอินและจัดก๊วนแล้ว เลข 0 คือไม่หักแต้ม ถ้าเป็นแต้มต่อบวก +2 ให้กรอก -2 ระบบจะล็อกแต้มต่อเมื่อเริ่มรอบ</p>
@@ -99,7 +99,7 @@ export default function TournamentNetHandicaps({ id, refresh }: { id: string; re
                       <input id={"handicap-" + player.key} type="number" min={-54} max={108} step={1} required value={value}
                         disabled={saving} onChange={e => setDrafts(v => ({ ...v, [player.key]: e.target.value }))}
                         className="min-h-11 w-20 rounded-lg border border-green-200 p-2 text-sm"/>
-                      <button type="submit" disabled={saving || value === String(player.playing_handicap ?? "")}
+                      <button data-golf-button="primary" type="submit" disabled={saving || value === String(player.playing_handicap ?? "")}
                         className="min-h-11 rounded-lg bg-green-800 px-2 text-xs font-bold text-white disabled:opacity-50">บันทึกแต้มต่อ</button>
                     </form>
                   </li>
@@ -108,8 +108,8 @@ export default function TournamentNetHandicaps({ id, refresh }: { id: string; re
             </ul>
           )}
           <div className="flex flex-wrap gap-3">
-            {page > 0 && <button type="button" disabled={saving} onClick={() => setPage(v => v - 1)} className="min-h-11 text-sm underline">รายชื่อก่อนหน้า</button>}
-            {(page + 1) * SIZE < roster.total && <button type="button" disabled={saving} onClick={() => setPage(v => v + 1)} className="min-h-11 text-sm underline">รายชื่อถัดไป</button>}
+            {page > 0 && <button data-golf-button="text" type="button" disabled={saving} onClick={() => setPage(v => v - 1)} className="min-h-11 text-sm underline">รายชื่อก่อนหน้า</button>}
+            {(page + 1) * SIZE < roster.total && <button data-golf-button="text" type="button" disabled={saving} onClick={() => setPage(v => v + 1)} className="min-h-11 text-sm underline">รายชื่อถัดไป</button>}
           </div>
         </>
       )}

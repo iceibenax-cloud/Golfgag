@@ -71,7 +71,7 @@ function Teams() {
           </select>
         </div>
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <button type="submit" className={`${primary} w-full`}>{teams.length ? "สุ่มทีมใหม่" : "สุ่มแบ่งทีม"}</button>
+        <button data-golf-button="primary" type="submit" className={`${primary} w-full`}>{teams.length ? "สุ่มทีมใหม่" : "สุ่มแบ่งทีม"}</button>
       </form>
       {teams.length > 0 && (
         <div aria-live="polite" className="grid gap-3 sm:grid-cols-2">
@@ -218,7 +218,7 @@ function LuckyDraw() {
       <form onSubmit={onSubmit} className="space-y-4">
         <NameList id="draw-names" value={names} setValue={(value) => { setNames(value); setError(""); }} locked={remaining !== null || spin !== null} />
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <button type="submit" disabled={spin !== null || remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
+        <button data-golf-button="primary" type="submit" disabled={spin !== null || remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
           {spin !== null ? "กำลังหมุนวงล้อ…" : grandWinner !== null ? "ปิดรอบรางวัลทั่วไปแล้ว" : remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
         </button>
       </form>
@@ -264,12 +264,12 @@ function LuckyDraw() {
                     <p className="text-sm">ยืนยันแล้วจะจับรางวัลใหญ่ 1 คนและปิดรอบ ผลรางวัลทั่วไปจะยังอยู่</p>
                     {grandError && <p role="alert" className="text-sm font-semibold text-red-700">{grandError}</p>}
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" disabled={spin !== null} onClick={drawGrandPrize} className={primary}>ยืนยันจับรางวัลใหญ่</button>
-                      <button type="button" disabled={spin !== null} onClick={() => { setGrandPending(false); setGrandError(""); }} className={`${secondary} disabled:opacity-60`}>กลับไปเลือก</button>
+                      <button data-golf-button="primary" type="button" disabled={spin !== null} onClick={drawGrandPrize} className={primary}>ยืนยันจับรางวัลใหญ่</button>
+                      <button data-golf-button="secondary" type="button" disabled={spin !== null} onClick={() => { setGrandPending(false); setGrandError(""); }} className={`${secondary} disabled:opacity-60`}>กลับไปเลือก</button>
                     </div>
                   </div>
                 ) : (
-                  <button type="button" disabled={spin !== null || grandPool.length === 0 || resetPending} onClick={() => setGrandPending(true)} className={`${primary} w-full`}>
+                  <button data-golf-button="primary" type="button" disabled={spin !== null || grandPool.length === 0 || resetPending} onClick={() => setGrandPending(true)} className={`${primary} w-full`}>
                     จับรางวัลใหญ่
                   </button>
                 )}
@@ -280,12 +280,12 @@ function LuckyDraw() {
             <div className="rounded-xl bg-[#f5f7ef] p-3">
               <p role="status" className="mb-2 text-sm">เริ่มรอบใหม่จะล้างผลจับรางวัล แต่เก็บรายชื่อเดิมไว้ให้แก้ได้</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={reset} className={primary}>ยืนยันเริ่มรอบใหม่</button>
-                <button type="button" onClick={() => setResetPending(false)} className={secondary}>ยกเลิก</button>
+                <button data-golf-button="primary" type="button" onClick={reset} className={primary}>ยืนยันเริ่มรอบใหม่</button>
+                <button data-golf-button="secondary" type="button" onClick={() => setResetPending(false)} className={secondary}>ยกเลิก</button>
               </div>
             </div>
           ) : (
-            <button type="button" disabled={spin !== null || grandPending} onClick={() => setResetPending(true)} className={`${secondary} disabled:opacity-60`}>เริ่มรอบใหม่</button>
+            <button data-golf-button="secondary" type="button" disabled={spin !== null || grandPending} onClick={() => setResetPending(true)} className={`${secondary} disabled:opacity-60`}>เริ่มรอบใหม่</button>
           )}
         </div>
       )}
@@ -299,7 +299,7 @@ export function GameTools() {
     <div className="space-y-4">
       <div role="group" aria-label="เลือกกิจกรรม" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#e5efdf] p-2">
         {([["teams", "👥 สุ่มแบ่งทีม"], ["draw", "🎁 จับรางวัล"]] as const).map(([id, label]) => (
-          <button
+          <button data-golf-button="choice"
             key={id}
             type="button"
             onClick={() => setMode(id)}

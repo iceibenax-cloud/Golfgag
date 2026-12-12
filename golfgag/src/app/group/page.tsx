@@ -325,7 +325,7 @@ export default function GroupsPage() {
     <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-2xl space-y-5">
 
-        <button
+        <button data-golf-button="secondary"
           onClick={() => (window.location.href = "/")}
           className="inline-flex items-center gap-2 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048]"
         >
@@ -354,7 +354,7 @@ export default function GroupsPage() {
             className="mb-3 w-full rounded-xl border border-gray-200 px-4 py-3"
           />
 
-          <button
+          <button data-golf-button="primary"
             onClick={createGroup}
             disabled={creating}
             className="w-full rounded-xl bg-[#2f7048] py-3 font-semibold text-white disabled:opacity-50"
@@ -376,7 +376,7 @@ export default function GroupsPage() {
             className="mb-3 w-full rounded-xl border border-gray-200 px-4 py-3 uppercase tracking-widest"
           />
 
-          <button
+          <button data-golf-button="secondary"
             onClick={joinGroup}
             disabled={joining}
             className="w-full rounded-xl bg-[#e6efe4] py-3 font-semibold text-[#24452f] disabled:opacity-50"
@@ -405,7 +405,7 @@ export default function GroupsPage() {
                   key={group.id}
                   className="rounded-2xl bg-[#f5f7ef] p-4"
                 >
-                  <button
+                  <button data-golf-button="card-content"
                     type="button"
                     onClick={() => {
                       window.location.href = `/group/${group.id}`;
@@ -469,7 +469,7 @@ export default function GroupsPage() {
                   </button>
 
                   <div className="mt-4 grid grid-cols-2 gap-2">
-                    <button
+                    <button data-golf-button="secondary"
                       type="button"
                       onClick={() => copyInviteCode(group.invite_code)}
                       className="rounded-xl border border-[#cbdcc6] bg-white py-3 text-sm font-semibold text-[#2f7048] transition active:scale-95 active:bg-[#2f7048] active:text-white"
@@ -477,7 +477,7 @@ export default function GroupsPage() {
                       📋 คัดลอกรหัส
                     </button>
 
-                    <button
+                    <button data-golf-button="secondary"
                       type="button"
                       onClick={() => shareLine(group)}
                       className="rounded-xl bg-[#06c755] py-3 text-sm font-semibold text-white"
@@ -487,7 +487,7 @@ export default function GroupsPage() {
                   </div>
 
                   {group.owner_id === userId ? (
-                    <button
+                    <button data-golf-button="danger-soft"
                       type="button"
                       onClick={() => openDeleteDialog(group)}
                       className="mt-3 w-full rounded-xl border border-red-200 bg-white py-3 text-sm font-semibold text-red-600"
@@ -495,7 +495,7 @@ export default function GroupsPage() {
                       🗑 ลบกลุ่มนี้
                     </button>
                   ) : (
-                    <button
+                    <button data-golf-button="danger-soft"
                       type="button"
                       disabled={leavingGroupId === group.id}
                       onClick={() => leaveGroup(group)}
@@ -576,7 +576,7 @@ export default function GroupsPage() {
                   "7", "8", "9",
                   "clear", "0", "delete",
                 ].map((key) => (
-                  <button
+                  <button data-golf-button="keypad"
                     key={key}
                     type="button"
                     disabled={deleting}
@@ -603,7 +603,7 @@ export default function GroupsPage() {
               )}
 
               <div className="mt-5 flex gap-3">
-                <button
+                <button data-golf-button="secondary"
                   type="button"
                   disabled={deleting}
                   onClick={closeDeleteDialog}
@@ -612,7 +612,7 @@ export default function GroupsPage() {
                   ยกเลิก
                 </button>
 
-                <button
+                <button data-golf-button="danger"
                   type="button"
                   disabled={deleting || pin.length !== 4}
                   onClick={deleteGroup}
