@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { grossResultsCsv, grossResultsFilename, type GrossExport } from "./grossResultsCsv";
 
-type Row = { place: number | null; gross: number | null; net?: number | null; to_par?: number | null; nickname: string; holes_played: number; is_me: boolean };
+type Row = { place: number | null; gross: number | null; net?: number | null; system_36_allowance?: number | null; to_par?: number | null; nickname: string; holes_played: number; is_me: boolean };
 type Leaderboard = {
   live?: boolean; published: boolean; final: boolean; can_publish: boolean; holes: number; total_par: number;
   total_players: number; complete_players: number; row_count: number; rows: Row[];
@@ -17,12 +17,12 @@ const toPar = (gross: number, par: number) => gross === par ? "E" : gross > par 
 function grossSummaryText(report: GrossExport): string | null {
   if (!report.published) return null;
   const titles = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
-  const isNet = report.mode === "net";
+  const isNet = report.mode === "net" || report.mode === "system_36";
   const ranked = report.rows.filter(row => row.place !== null && row.gross !== null && row.to_par !== null && (!isNet || row.net != null));
   const top = ranked.filter(row => row.place! <= 10);
   if (!top.length) return null;
   return [
-    "🏆 ผลการแข่งขัน " + (isNet ? "Net" : "Gross"),
+    "🏆 ผลการแข่งขัน " + (report.mode === "system_36" ? "System 36" : isNet ? "Net" : "Gross"),
     titles(report.name) || "Golfgag",
     `${report.holes} หลุม · อันดับ 1–10 (รวมอันดับร่วม)`,
     "",
@@ -31,7 +31,7 @@ function grossSummaryText(report: GrossExport): string | null {
   ].join("\n");
 }
 
-export default function TournamentGrossLeaderboard({ id, owner, refresh, net = false, liveRound = false }: { id: string; owner: boolean; refresh: number; net?: boolean; liveRound?: boolean }) {
+export default function TournamentGrossLeaderboard({ id, owner, refresh, net = false, system36 = false, liveRound = false }: { id: string; owner: boolean; refresh: number; net?: boolean; system36?: boolean; liveRound?: boolean }) {
   const [data, setData] = useState<Leaderboard | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "hidden" | "error">("loading");
   const [page, setPage] = useState(0);
@@ -212,7 +212,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
 
   if (state === "hidden" || (owner && state === "ready" && !data)) return null;
   const loading = state === "loading";
-  const modeLabel = net ? "Net" : "Gross";
+  const modeLabel = system36 ? "System 36" : net ? "Net" : "Gross";
   return (
     <section id="tournament-gross-ranking" tabIndex={-1} aria-label={"ตารางอันดับ " + modeLabel} className="scroll-mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm focus-visible:outline-2 focus-visible:outline-green-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -231,12 +231,12 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
             <p className="text-xs text-gray-600">{data.live && !net
               ? "จัดอันดับตามคะแนนเทียบพาร์ของหลุมที่บันทึกแล้ว คะแนนเท่ากันได้อันดับร่วม"
               : `จัดอันดับเฉพาะผู้ที่กรอกครบ ${data.holes} หลุม คะแนนเท่ากันได้อันดับร่วม`}</p>
-            {net && <p className="text-xs text-gray-600">Net = จำนวนตีจริง (Gross) − แต้มต่อที่ผู้จัดบันทึกไว้</p>}
+            {net && <p className="text-xs text-gray-600">{system36 ? "Net = Gross − แต้มต่อที่ระบบคำนวณจากสกอร์ครบ 18 หลุม" : "Net = จำนวนตีจริง (Gross) − แต้มต่อที่ผู้จัดบันทึกไว้"}</p>}
             {data.rows.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-72 text-left text-sm">
                   <thead className="bg-green-50">
-                    <tr><th scope="col" className="px-2 py-2">อันดับ</th><th scope="col" className="px-2 py-2">ผู้เล่น</th><th scope="col" className="px-2 py-2">Gross</th>{net && <th scope="col" className="px-2 py-2">Net</th>}<th scope="col" className="px-2 py-2">เทียบพาร์</th></tr>
+                    <tr><th scope="col" className="px-2 py-2">อันดับ</th><th scope="col" className="px-2 py-2">ผู้เล่น</th><th scope="col" className="px-2 py-2">Gross</th>{system36 && <th scope="col" className="px-2 py-2">แต้มต่อ</th>}{net && <th scope="col" className="px-2 py-2">Net</th>}<th scope="col" className="px-2 py-2">เทียบพาร์</th></tr>
                   </thead>
                   <tbody>{data.rows.map((row,i) => (
                     <tr key={page*PAGE_SIZE+i} className={"border-b border-green-100 " + (row.is_me ? "bg-green-50" : "")}>
@@ -245,6 +245,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
                         {((data.live && !net) || row.place === null) && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
                       </td>
                       <td className="px-2 py-2">{row.gross ?? "–"}</td>
+                      {system36 && <td className="px-2 py-2">{row.system_36_allowance ?? "–"}</td>}
                       {net && <td className="px-2 py-2 font-semibold">{row.net ?? "–"}</td>}
                       <td className="px-2 py-2">{row.gross === null ? "–" : net ? (row.to_par == null ? "–" : formatRelative(row.to_par)) : data.live ? formatRelative(row.to_par ?? 0) : toPar(row.gross,data.total_par)}</td>
                     </tr>
