@@ -14,6 +14,22 @@ const LIVE_REFRESH_MS = 15000;
 const formatRelative = (n: number) => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
 const toPar = (gross: number, par: number) => gross === par ? "E" : gross > par ? "+" + (gross - par) : String(gross - par);
 
+function grossSummaryText(report: GrossExport): string | null {
+  if (!report.published) return null;
+  const titles = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
+  const ranked = report.rows.filter(row => row.place !== null && row.gross !== null && row.to_par !== null);
+  const top = ranked.filter(row => row.place! <= 10);
+  if (!top.length) return null;
+  return [
+    "🏆 ผลการแข่งขัน Gross",
+    titles(report.name) || "Golfgag",
+    `${report.holes} หลุม · อันดับ 1–10 (รวมอันดับร่วม)`,
+    "",
+    ...top.map(row => `${row.place}. ${titles(row.nickname) || "ผู้เล่น Golfgag"} · ${row.gross} (${formatRelative(row.to_par!)})`),
+    ...(top.length < ranked.length ? ["", `ดูอันดับทั้งหมดใน Golfgag (${ranked.length} คน)`] : []),
+  ].join("\n");
+}
+
 export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRound = false }: { id: string; owner: boolean; refresh: number; liveRound?: boolean }) {
   const [data, setData] = useState<Leaderboard | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "hidden" | "error">("loading");
@@ -23,6 +39,10 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRou
   const [exporting, setExporting] = useState(false);
   const [download, setDownload] = useState<{ href: string; filename: string; refreshAt: number } | null>(null);
   const exportBusy = useRef(false);
+  const [preparingShare, setPreparingShare] = useState(false);
+  const [shareDraft, setShareDraft] = useState<{ text: string; refreshAt: number } | null>(null);
+  const shareBusy = useRef(false);
+  const shareBox = useRef<HTMLTextAreaElement>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
@@ -91,8 +111,46 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRou
     }
   }
 
+  async function prepareShare() {
+    if (!owner || !data?.final || !data.published || shareBusy.current || busy.current) return;
+    shareBusy.current = true;
+    setPreparingShare(true); setShareDraft(null); setError(""); setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("export_golf_tournament_gross_results", { p_tournament_id: id });
+      if (error || !data) {
+        setError("เตรียมข้อความไม่สำเร็จ ลองอัปเดตอันดับก่อน");
+        return;
+      }
+      const report = data as GrossExport;
+      const text = grossSummaryText(report);
+      if (!text) {
+        setError("ต้องประกาศผลก่อนจึงจะเตรียมข้อความได้ ลองอัปเดตอันดับ");
+        return;
+      }
+      setShareDraft({ text, refreshAt: refresh });
+    } catch {
+      setError("เตรียมข้อความไม่สำเร็จ ลองใหม่อีกครั้ง");
+    } finally {
+      shareBusy.current = false;
+      setPreparingShare(false);
+    }
+  }
+
+  async function copyShare() {
+    if (!owner || !data?.final || !data.published || working || shareDraft?.refreshAt !== refresh) return;
+    setError(""); setNotice("");
+    try {
+      await navigator.clipboard.writeText(shareDraft.text);
+      setNotice("คัดลอกแล้ว เปิด LINE แล้ววางข้อความได้เลย");
+    } catch {
+      shareBox.current?.focus();
+      shareBox.current?.select();
+      setNotice("เลือกข้อความให้แล้ว กดคัดลอกจากเมนูของเครื่องได้เลย");
+    }
+  }
+
   function jump(n: number) {
-    setError(""); setNotice(""); setState("loading"); setDownload(null);
+    setError(""); setNotice(""); setState("loading"); setDownload(null); setShareDraft(null);
     if (page === n) setRevision(v => v + 1);
     else setPage(n);
   }
@@ -122,7 +180,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRou
   }
 
   async function publish(on: boolean) {
-    if (!owner || !data || busy.current || (on ? !data.can_publish || data.published : !data.published)) return;
+    if (!owner || !data || busy.current || shareBusy.current || (on ? !data.can_publish || data.published : !data.published)) return;
     const missing = data.total_players - data.complete_players;
     const message = on
       ? (missing > 0 ? "มี " + missing + " คนกรอกไม่ครบและจะไม่ถูกจัดอันดับ " : "") +
@@ -130,7 +188,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRou
       : "ซ่อนอันดับจากผู้เล่น? สกอร์ที่บันทึกไว้จะไม่หาย";
     if (!window.confirm(message)) return;
     busy.current = true;
-    setWorking(true); setError(""); setNotice(""); setDownload(null);
+    setWorking(true); setError(""); setNotice(""); setDownload(null); setShareDraft(null);
     try {
       const { data, error } = await supabase.rpc("set_golf_tournament_gross_results_publication", {
         p_tournament_id: id, p_publish: on,
@@ -213,7 +271,23 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRou
                       className="inline-flex min-h-11 items-center rounded-xl bg-green-800 px-3 font-bold text-white">ดาวน์โหลด CSV</a>}
                   </div>
                 )}
-                {data.published ? <button type="button" disabled={working} onClick={() => publish(false)}
+                {data.final && data.published && (
+                  <div className="space-y-2">
+                    <button type="button" disabled={working || preparingShare} onClick={prepareShare}
+                      className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">
+                      {preparingShare ? "กำลังเตรียมข้อความ..." : "เตรียมสรุปส่ง LINE"}
+                    </button>
+                    {shareDraft?.refreshAt === refresh && (
+                      <div className="space-y-2">
+                        <textarea ref={shareBox} readOnly rows={7} aria-label="ข้อความสรุปผลสำหรับ LINE" value={shareDraft.text}
+                          className="block w-full rounded-xl border border-green-200 p-2 text-sm" />
+                        <button type="button" disabled={working} onClick={copyShare}
+                          className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">คัดลอกข้อความ</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {data.published ? <button type="button" disabled={working || preparingShare} onClick={() => publish(false)}
                   className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">ซ่อนประกาศผล</button>
                   : data.final && <button type="button" disabled={working || !data.can_publish} onClick={() => publish(true)}
                     className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">ประกาศผลให้ผู้เล่น</button>}
