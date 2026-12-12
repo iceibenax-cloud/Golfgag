@@ -3,13 +3,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import TournamentCustomResults from "./TournamentCustomResults";
 import TournamentPairings from "./TournamentPairings";
+import TournamentMatchPlay from "./TournamentMatchPlay";
+import { supportsTournamentMatchPlay } from "../matchPlaySupport";
 import TournamentMyFlight from "./TournamentMyFlight";
 import TournamentNetHandicaps from "./TournamentNetHandicaps";
 import TournamentStrokeRound from "./TournamentStrokeRound";
 import { supportsTournamentScorecard, tournamentScorecardFormats } from "../strokeScorecardSupport";
 import TournamentGrossLeaderboard from "./TournamentGrossLeaderboard";
 import TournamentScoreReview from "./TournamentScoreReview";
+import TournamentTeamScoring from "./TournamentTeamScoring";
+import { supportsTeamScorecard } from "../teamScorecardSupport";
 
 type Tournament = {
   id: string;
@@ -179,14 +184,28 @@ export default function TournamentDetail({ id }: { id: string }) {
   const isDraftOwner = owner && tournament?.status === "draft";
   const net = tournament?.scoring_method === "net";
   const system36 = tournament?.scoring_method === "system_36";
+  const peoria = tournament?.scoring_method === "double_peoria";
+  const stableford = tournament?.scoring_method === "stableford";
   const scorecardSupported = tournament
     ? supportsTournamentScorecard(tournament.competition_type, tournament.competition_format, tournament.scoring_method)
     : false;
+  const matchPlaySupported = tournament
+    ? supportsTournamentMatchPlay(tournament.competition_type, tournament.competition_format, tournament.scoring_method)
+    : false;
+  const showMatchPlay = registrationInstalled && tournament?.id === id && (owner || tournament.registered)
+    && matchPlaySupported && !["draft","cancelled"].includes(tournament.status);
+  const teamScorecardSupported = tournament ? supportsTeamScorecard(tournament.competition_type, tournament.competition_format, tournament.scoring_method) : false;
+  const otherPanel = !registrationInstalled || tournament?.id !== id || (!owner && !tournament.registered)
+    ? null
+    : showMatchPlay ? { id: "tournament-match-play", label: "ผลคู่แข่งขัน" }
+    : teamScorecardSupported && !["draft","cancelled"].includes(tournament.status) ? { id: "tournament-team-scoring", label: "สกอร์ทีม" }
+    : tournament.competition_format === "custom" && tournament.scoring_method === "custom" && tournament.status !== "cancelled"
+      ? { id: "tournament-custom-results", label: "กติกาและผล Custom" } : null;
   const hasStrokePanels = registrationInstalled && tournament?.id === id && (owner || tournament.registered) && scorecardSupported;
   const showScorePanel = hasStrokePanels && tournament.status !== "draft" && tournament.status !== "cancelled";
-  const showRankPanel = hasStrokePanels && (tournament.status === "in_progress" || tournament.status === "completed");
+  const showRankPanel = hasStrokePanels && ((!peoria && tournament.status === "in_progress") || tournament.status === "completed");
 
-  function jumpToPanel(panelId: "tournament-score-entry" | "tournament-gross-ranking") {
+  function jumpToPanel(panelId: string) {
     const panel = document.getElementById(panelId);
     panel?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: "start" });
@@ -440,6 +459,14 @@ export default function TournamentDetail({ id }: { id: string }) {
                   {layouts.map((layout) => `${layout.layout_name} (${layout.hole_count} หลุม)`).join(" → ")}
                 </p>
               )}
+              {otherPanel && (
+                <nav aria-label="ทางลัดผลการแข่งขัน">
+                  <button type="button" onClick={() => jumpToPanel(otherPanel.id)}
+                    className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-green-950 focus-visible:ring-2 focus-visible:ring-sky-300">
+                    {otherPanel.label}
+                  </button>
+                </nav>
+              )}
               {showScorePanel && (
                 <nav aria-label="ทางลัดรายการแข่งขัน" className="flex flex-wrap gap-2 pt-1">
                   <button type="button" onClick={() => jumpToPanel("tournament-score-entry")}
@@ -468,7 +495,7 @@ export default function TournamentDetail({ id }: { id: string }) {
                 <div><dt className="text-gray-600">ปิดรับสมัคร (เวลาไทย)</dt><dd>{tournament.registration_deadline ? deadlineFormat.format(new Date(tournament.registration_deadline)) : "ยังไม่กำหนด"}</dd></div>
                 <div><dt className="text-gray-600">การมองเห็น</dt><dd>{tournament.visibility === "public" ? "สาธารณะ" : "ส่วนตัว"}</dd></div>
               </dl>
-              {!scorecardSupported && (
+              {!scorecardSupported && !matchPlaySupported && !teamScorecardSupported && tournament.competition_format !== "custom" && (
                 <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   <p className="font-semibold">รูปแบบนี้ไม่มีสกอร์การ์ดหรือตารางอันดับในแอป</p>
                   {isDraftOwner && <p>{tournamentScorecardFormats}</p>}
@@ -619,8 +646,21 @@ export default function TournamentDetail({ id }: { id: string }) {
         {!loading && registrationInstalled && tournament?.id === id && tournament.registered && tournament.status !== "cancelled" && (
           <TournamentMyFlight key={"my-flight:" + id} id={id} />
         )}
+        {!loading && registrationInstalled && tournament?.id === id && (owner || tournament.registered)
+          && tournament.competition_format === "custom" && tournament.scoring_method === "custom" && tournament.status !== "cancelled" && (
+          <TournamentCustomResults key={"custom-results:" + id} id={id} owner={owner} refresh={refresh} onChange={() => setRefresh(v => v+1)} />
+        )}
+        {showMatchPlay && (
+          <TournamentMatchPlay key={"match-play:" + id} id={id} refresh={refresh + pairingsRevision} onStatusChange={status => {
+            setTournament(current => current ? { ...current, status, registration_available: false } : null);
+            setRefresh(current => current + 1);
+          }} />
+        )}
         {owner && showScorePanel && net && (tournament.status === "registration_open" || tournament.status === "registration_closed") && (
           <TournamentNetHandicaps key={"net-handicaps:" + id} id={id} refresh={refresh + pairingsRevision} />
+        )}
+        {!loading && registrationInstalled && tournament?.id === id && teamScorecardSupported && (owner || tournament.registered) && (
+          <TournamentTeamScoring key={"team-scoring:" + id} id={id} refresh={refresh + pairingsRevision} onStatusChange={reload} />
         )}
         {showScorePanel && (
             <TournamentStrokeRound key={"stroke-round:" + id} id={id} owner={owner} layouts={layouts} onStatusChange={status => {
@@ -629,11 +669,11 @@ export default function TournamentDetail({ id }: { id: string }) {
             }} />
           )}
         {showRankPanel && (
-            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} net={net || system36} system36={system36} liveRound={tournament.status === "in_progress"} />
+            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} net={net || system36 || peoria} system36={system36} peoria={peoria} stableford={stableford} liveRound={tournament.status === "in_progress"} />
           )}
         {owner && tournament?.id === id && tournament.status === "completed" &&
           scorecardSupported && (
-            <TournamentScoreReview key={"score-review:" + id} id={id} onAmend={() => setRefresh(v => v + 1)} />
+            <TournamentScoreReview key={"score-review:" + id} id={id} stableford={stableford} onAmend={() => setRefresh(v => v + 1)} />
           )}
         {rosterVisible && tournament?.id === id && checkIn && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">

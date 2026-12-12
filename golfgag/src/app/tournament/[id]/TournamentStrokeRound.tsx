@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 type StrokeRound = {
+  scoring_method?: string;
   started: boolean; closed: boolean; can_start: boolean; can_close: boolean; can_score: boolean;
   pars: number[] | null; strokes: (number | null)[] | null;
   cards_total: number | null; cards_complete: number | null;
@@ -19,6 +20,7 @@ const messages: Record<string, string> = {
   INVALID_STATE: "ตอนนี้เริ่มหรือปิดรอบไม่ได้ กรุณาอัปเดตสถานะ",
   PUBLISH_PAIRINGS_FIRST: "กรุณาประกาศก๊วนก่อนเริ่มการแข่งขัน",
   SYSTEM_36_REQUIRES_18: "System 36 ต้องใช้สนาม 18 หลุม",
+  DOUBLE_PEORIA_LAYOUT: "Double Peoria ต้องใช้ 18 หลุม โดยแต่ละครึ่งต้องมีพาร์ 3, 4 และ 5",
   INVALID_LAYOUT: "ข้อมูลพาร์หรือจำนวนหลุมไม่ครบ",
   MISSING_PLAYING_HANDICAPS: "กรุณาบันทึกแต้มต่อ Net ให้ครบทุกคนที่เช็กอินและอยู่ในก๊วนก่อนเริ่มรอบ",
   NO_PLAYERS: "ยังไม่มีคนเช็กอินและจัดก๊วน",
@@ -36,12 +38,13 @@ function relativeToPar(difference: number) {
 
 function savedTotals(strokes: (number | null)[], pars: number[]) {
   return strokes.reduce((total, value, index) => {
-    if (value !== null) {
+    if (value !== null && value > 0) {
       total.strokes += value;
       total.par += pars[index];
+      total.points += Math.max(0,pars[index] + 2 - value);
     }
     return total;
-  }, { strokes: 0, par: 0 });
+  }, { strokes: 0, par: 0, points: 0 });
 }
 
 function splitScorecard(pars: number[], strokes: (number | null)[]) {
@@ -60,6 +63,7 @@ function splitScorecard(pars: number[], strokes: (number | null)[]) {
 }
 
 function scoreAppearance(strokes: number | null, par: number) {
+  if (strokes === 0) return { label: "เก็บลูก · 0 แต้ม", color: "border-gray-300 bg-gray-100 text-gray-800" };
   if (strokes === null) return { label: "ยังไม่กรอกคะแนน", color: "border-gray-300 bg-white text-gray-800" };
   const difference = strokes - par;
   if (strokes === 1) return { label: "Hole in One", color: "border-transparent bg-red-600 text-white" };
@@ -107,7 +111,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
         setRound(result);
         const first = result?.strokes?.findIndex(n => n === null) ?? -1;
         setHole(first < 0 ? 1 : first + 1);
-        setInput(first < 0 && result?.strokes?.[0] != null ? String(result.strokes[0]) : "");
+        setInput(first < 0 && result?.strokes?.[0] != null ? String(result.strokes[0] || "") : "");
         setStale(false);
         setState("loaded");
       } catch {
@@ -155,7 +159,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       !window.confirm("เปลี่ยนหลุมโดยไม่บันทึกคะแนนที่แก้ไว้?")) return false;
     setHole(n);
     const value = round?.strokes?.[n - 1];
-    setInput(value == null ? "" : String(value));
+    setInput(!value ? "" : String(value));
     setNotice("");
     if (!stale) setError("");
     return true;
@@ -203,7 +207,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
-      if (close) setInput(String(result.strokes?.[hole - 1] ?? ""));
+      if (close) setInput(String(result.strokes?.[hole - 1] || ""));
       onStatusChange(result.closed ? "completed" : "in_progress");
       setNotice(close ? "ปิดการกรอกสกอร์แล้ว" : "เริ่มการแข่งขันแล้ว ผู้เล่นเปิดหน้านี้เพื่อกรอกสกอร์ได้");
     } catch {
@@ -215,14 +219,17 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
     }
   }
 
-  async function save(action: "stay" | "next" | "clear") {
+  async function save(action: "stay" | "next" | "clear" | "pickup") {
     const clear = action === "clear";
+    const pickup = action === "pickup";
     if (!round?.can_score || !round.strokes || stale || busy.current) return;
     const expected = round.strokes[hole - 1] ?? null;
-    const value = clear ? null : Number(input);
-    if (!clear && (input === "" || !Number.isInteger(value) || value! < 1 || value! > 30)) {
+    if (pickup && !stableford) return;
+    const value = clear ? null : pickup ? 0 : Number(input);
+    if (!clear && !pickup && (input === "" || !Number.isInteger(value) || value! < 1 || value! > 30)) {
       setError(messages.INVALID_STROKES); return;
     }
+    if (pickup && !window.confirm("เก็บลูกและบันทึกหลุมนี้เป็น 0 แต้ม?")) return;
     if (clear && (expected === null || !window.confirm("ลบคะแนนที่บันทึกไว้ของหลุมนี้?"))) return;
     busy.current = true;
     setPending(true); setError(""); setNotice("");
@@ -237,8 +244,8 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
-      const savedMessage = "บันทึกสกอร์หลุม " + hole + " แล้ว";
-      if (action === "next" && result.strokes) {
+      const savedMessage = pickup ? "หลุม " + hole + " · เก็บลูก (0 แต้ม)" : "บันทึกสกอร์หลุม " + hole + " แล้ว";
+      if ((action === "next" || pickup) && result.strokes) {
         const nextAfterCurrent = result.strokes.findIndex((score, index) => index >= hole && score === null);
         const next = nextAfterCurrent >= 0 ? nextAfterCurrent : result.strokes.indexOf(null);
         if (next >= 0 && next !== hole - 1) {
@@ -248,12 +255,12 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
           return;
         }
         if (next === -1) {
-          setInput(value === null ? "" : String(value));
+          setInput(!value ? "" : String(value));
           setNotice(savedMessage + " · กรอกครบทุกหลุมแล้ว");
           return;
         }
       }
-      setInput(value === null ? "" : String(value));
+      setInput(!value ? "" : String(value));
       setNotice(clear ? "ลบสกอร์หลุมนี้แล้ว" : savedMessage);
     } catch {
       setStale(true);
@@ -264,10 +271,13 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
     }
   }
 
+  const stableford = round?.scoring_method === "stableford";
+  const peoria = round?.scoring_method === "double_peoria";
   const filled = round?.strokes?.filter(n => n !== null) ?? [];
+  const hasPickup = filled.includes(0);
   const totals = savedTotals(round?.strokes ?? [], round?.pars ?? []);
   const allFilled = Boolean(round?.pars?.length && filled.length === round.pars.length);
-  const inputChanged = input !== String(round?.strokes?.[hole - 1] ?? "");
+  const inputChanged = input !== String(round?.strokes?.[hole - 1] || "");
 
   const par = round?.pars?.[hole - 1] ?? 0;
   let localHole = hole;
@@ -280,7 +290,8 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
   }
   const parsed = Number(input);
   const score = Number.isInteger(parsed) && parsed >= 1 && parsed <= 30 ? parsed : null;
-  const appearance = scoreAppearance(score, par);
+  const pickedUp = stableford && round?.strokes?.[hole - 1] === 0 && input === "";
+  const appearance = scoreAppearance(pickedUp ? 0 : score, par);
 
   function stepScore(delta: -1 | 1) {
     if (!round?.can_score || pending || stale || busy.current) return;
@@ -313,7 +324,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
-      setInput(String(result.strokes?.[hole - 1] ?? ""));
+      setInput(String(result.strokes?.[hole - 1] || ""));
       setNotice(submit ? "ยืนยันส่งสกอร์ให้ผู้จัดแล้ว" : "ยกเลิกส่งแล้ว แก้สกอร์ได้อีกครั้ง");
     } catch {
       setStale(true);
@@ -383,7 +394,10 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
             )}
             {round.pars && round.strokes && (
               <div className="space-y-3">
-                <p className="text-sm font-bold text-green-950">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {totals.strokes} สโตรก{filled.length > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}</p>
+                <p className="text-sm font-bold text-green-950">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · {stableford ? `รวม ${totals.points} แต้ม` : <>
+                  รวม {totals.strokes} สโตรก{filled.length > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}
+                </>}</p>
+                {peoria && !round.closed && <p className="text-sm text-gray-600">หลุมที่ใช้คิดแต้มต่อ Double Peoria ถูกเก็บเป็นความลับจนปิดรอบ</p>}
                 {round.playing_handicap != null && (
                   <p className="text-sm text-green-800">
                     แต้มต่อที่ใช้: {round.playing_handicap}{allFilled && ` · Net ${totals.strokes - round.playing_handicap}`}
@@ -408,10 +422,10 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                   <div ref={holeButtons} className="grid grid-cols-6 gap-1.5 sm:grid-cols-9" aria-label="เลือกหลุม">
                     {round.pars.map((_,i) => (
                       <button type="button" key={i} data-hole={i+1} onClick={() => selectHole(i+1)} disabled={pending} aria-pressed={hole===i+1}
-                        aria-label={"หลุม " + (i+1)} aria-description={round.strokes?.[i] == null ? "ยังไม่บันทึกคะแนน" : "บันทึกแล้ว " + round.strokes[i] + " สโตรก"}
+                        aria-label={"หลุม " + (i+1)} aria-description={round.strokes?.[i] === 0 ? "เก็บลูก 0 แต้ม" : round.strokes?.[i] == null ? "ยังไม่บันทึกคะแนน" : "บันทึกแล้ว " + round.strokes[i] + " สโตรก"}
                         className={"min-h-11 rounded-lg border px-1 text-sm font-bold " +
                           (hole===i+1 ? "border-green-700 bg-green-700 text-white" : "border-transparent bg-green-50 text-green-800")}>
-                        {i+1}<span aria-hidden="true" className="block text-[11px] font-normal">{round.strokes?.[i] ?? "–"}</span>
+                        {i+1}<span aria-hidden="true" className="block text-[11px] font-normal">{round.strokes?.[i] === 0 ? "×" : round.strokes?.[i] ?? "–"}</span>
                       </button>
                     ))}
                   </div>
@@ -428,7 +442,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-bold text-green-950">คะแนนของฉัน</p>
-                        <p className="text-xs text-gray-600" aria-live="polite">{appearance.label}{score !== null && ` (${relativeToPar(score - par)})`}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
+                        <p className="text-xs text-gray-600" aria-live="polite">{appearance.label}{score !== null && ` (${relativeToPar(score - par)})`}{stableford && score !== null && ` · ${Math.max(0,par+2-score)} แต้ม`}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <button type="button" aria-label="ลดสโตรก" onClick={() => stepScore(-1)} disabled={pending || stale || score == null || score <= 1}
@@ -444,12 +458,14 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                       <button type="submit" disabled={pending || stale} className="min-h-11 grow rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">{pending ? "กำลังบันทึก..." : "บันทึกแล้วไปต่อ"}</button>
                       <button type="button" onClick={() => save("stay")} disabled={pending || stale}
                         className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold text-green-900 disabled:opacity-50">บันทึกหลุมนี้</button>
+                      {stableford && <button type="button" onClick={() => save("pickup")} disabled={pending || stale || pickedUp}
+                        className="min-h-11 rounded-xl border border-gray-200 px-3 font-semibold text-gray-700 disabled:opacity-50">เก็บลูก · 0 แต้ม</button>}
                       {round.strokes[hole-1] != null && <button type="button" onClick={() => save("clear")} disabled={pending || stale}
                         className="min-h-11 px-2 text-sm font-semibold text-red-800 underline disabled:opacity-50">ลบสกอร์หลุมนี้</button>}
                     </div>
                   </form>
                 ) : (
-                  <p className="rounded-xl bg-green-50 p-3 text-sm">คะแนนของฉัน หลุม {hole}: {score ?? "–"}{score !== null && ` (${relativeToPar(score - par)})`}</p>
+                  <p className="rounded-xl bg-green-50 p-3 text-sm">คะแนนของฉัน หลุม {hole}: {pickedUp ? "เก็บลูก · 0 แต้ม" : score ?? "–"}{score !== null && ` (${relativeToPar(score - par)})`}</p>
                 )}
                 <details className="rounded-2xl border border-green-100 bg-white">
                   <summary className="min-h-11 cursor-pointer rounded-2xl px-3 py-3 text-sm font-bold text-green-900 focus-visible:outline-2 focus-visible:outline-green-700">
@@ -486,42 +502,42 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                                   {segment.holes.map(({ number, par, score }) => {
                                     const badge = (
                                       <>
-                                        <span className={`inline-flex h-5 w-4/5 max-w-6 items-center justify-center rounded border font-bold sm:h-6 sm:w-6 ${scoreAppearance(score, par).color}`}>{score ?? "–"}</span>
-                                        <span className="text-[10px] leading-none text-gray-600">{score == null ? "" : relativeToPar(score - par)}</span>
+                                        <span className={`inline-flex h-5 w-4/5 max-w-6 items-center justify-center rounded border font-bold sm:h-6 sm:w-6 ${scoreAppearance(score, par).color}`}>{score === 0 ? "×" : score ?? "–"}</span>
+                                        <span className="text-[10px] leading-none text-gray-600">{score == null ? "" : stableford ? Math.max(0,score === 0 ? 0 : par+2-score) + " แต้ม" : relativeToPar(score - par)}</span>
                                       </>
                                     );
                                     return (
                                       <td key={number} className="p-0 sm:p-0.5">
                                         {round.can_score ? (
                                           <button type="button" disabled={pending} onClick={() => jumpFromCard(number)}
-                                            aria-label={`ไปจดสกอร์หลุม ${number} · ${score == null ? "ยังไม่บันทึก" : score + " สโตรก " + relativeToPar(score - par)}`}
+                                            aria-label={`ไปจดสกอร์หลุม ${number} · ${score === 0 ? "เก็บลูก" : score == null ? "ยังไม่บันทึก" : score + " สโตรก " + relativeToPar(score - par)}`}
                                             className="inline-flex min-h-11 w-full flex-col items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-green-800 disabled:opacity-50">{badge}</button>
                                         ) : <span className="inline-flex min-h-11 flex-col items-center justify-center">{badge}</span>}
                                       </td>
                                     );
                                   })}
                                   <td className="hidden bg-gray-50 px-2 py-1 font-bold sm:table-cell">
-                                    {segment.subtotal.strokes || "–"}
-                                    {segment.subtotal.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})</span>}
+                                    {stableford ? segment.subtotal.points + " แต้ม" : segment.subtotal.strokes || "–"}
+                                    {!stableford && segment.subtotal.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})</span>}
                                   </td>
                                   {showTotal && (
                                     <td className="hidden bg-green-50 px-2 py-1 font-bold text-green-900 sm:table-cell">
-                                      {totals.strokes || "–"}
-                                      {totals.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(totals.strokes - totals.par)})</span>}
+                                      {stableford ? totals.points + " แต้ม" : totals.strokes || "–"}
+                                      {!stableford && totals.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(totals.strokes - totals.par)})</span>}
                                     </td>
                                   )}
                                 </tr>
                               </tbody>
                             </table>
                             <div className="flex flex-wrap justify-between gap-1 rounded-b-xl border-t border-green-100 bg-green-50 px-2 py-2 text-xs font-bold text-green-950 sm:hidden">
-                              <span>{segment.label}: {segment.subtotal.strokes || "–"}{segment.subtotal.strokes > 0 && ` (${relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})`}</span>
-                              {showTotal && <span>TOT: {totals.strokes || "–"}{totals.strokes > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}</span>}
+                              <span>{segment.label}: {stableford ? segment.subtotal.points + " แต้ม" : <>{segment.subtotal.strokes || "–"}{segment.subtotal.strokes > 0 && ` (${relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})`}</>}</span>
+                              {showTotal && <span>TOT: {stableford ? totals.points + " แต้ม" : <>{totals.strokes || "–"}{totals.strokes > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}</>}</span>}
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                    <p className="px-1 pt-2 text-xs text-gray-600">คะแนนรวมและ +/− นับเฉพาะหลุมที่บันทึกแล้ว</p>
+                    <p className="px-1 pt-2 text-xs text-gray-600">{stableford ? (hasPickup ? "× คือเก็บลูก นับเป็น 0 แต้ม" : "แต้มรวมนับเฉพาะหลุมที่บันทึกแล้ว") : "คะแนนรวมและ +/− นับเฉพาะหลุมที่บันทึกแล้ว"}</p>
                   </div>
                 </details>
                 {round.can_manage_submission && !round.submitted_at && allFilled && (

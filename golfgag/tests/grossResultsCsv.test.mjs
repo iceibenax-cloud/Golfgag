@@ -32,3 +32,23 @@ test("Gross and legacy reports keep the original columns and Excel safeguards", 
     assert.equal(result.length, head.length);
   }
 });
+
+test("Stableford exports points even without an all-holed gross score", () => {
+  const [head, pickupCard, zeroPoints] = rows("stableford", [
+    { place: 1, nickname: "เอ", gross: null, points: 34, to_par: null, holes_played: 18 },
+    { place: 2, nickname: "บี", gross: null, points: 0, to_par: null, holes_played: 18 },
+  ]);
+  assert.deepEqual(head.slice(5, 8), ['"Gross"', '"แต้ม Stableford"', '"เทียบพาร์"']);
+  assert.deepEqual(pickupCard.slice(5, 8), ['""', '"34"', '""']);
+  assert.deepEqual(zeroPoints.slice(5, 8), ['""', '"0"', '""']);
+  assert.equal(pickupCard.length, head.length);
+});
+
+test("Double Peoria preserves signed handicap, gross and Net on export", () => {
+  const [head, row] = rows("double_peoria", [
+    { place: 1, nickname: "บี", gross: 90, points: null, playing_handicap: 16, net: 74, to_par: 2, holes_played: 18 },
+  ]);
+  assert.deepEqual(head.slice(5, 9), ['"Gross"', '"แต้มต่อ"', '"Net"', '"เทียบพาร์"']);
+  assert.deepEqual(row.slice(5, 9), ['"90"', '"16"', '"74"', '"2"']);
+  assert.equal(row.length, head.length);
+});

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { supportsTournamentMatchPlay } from "./matchPlaySupport";
+import { supportsTeamScorecard } from "./teamScorecardSupport";
 import { supportsTournamentScorecard, tournamentScorecardFormats } from "./strokeScorecardSupport";
 
 type Course = {
@@ -88,8 +90,11 @@ export default function TournamentForm({
   const [format, setFormat] = useState("");
   const [scoring, setScoring] = useState("");
   const [teamSize, setTeamSize] = useState(0);
-  const scorecardSupported = supportsTournamentScorecard(type, format, scoring);
-  const scorecardUnsupported = Boolean(scoring) && !scorecardSupported;
+  const teamScorecardSupported = supportsTeamScorecard(type, format, scoring);
+  const matchPlaySupported = supportsTournamentMatchPlay(type, format, scoring);
+  const scorecardSupported = supportsTournamentScorecard(type, format, scoring) || matchPlaySupported || teamScorecardSupported;
+  const manualCustom = format === "custom" && scoring === "custom";
+  const scorecardUnsupported = Boolean(scoring) && !scorecardSupported && !manualCustom;
 
   const [flight, setFlight] = useState("");
   const [lady, setLady] = useState<boolean | null>(null);
@@ -513,6 +518,13 @@ export default function TournamentForm({
     if (["system_36", "double_peoria"].includes(scoring)
         && totalHoles !== 18) {
       return fail("ระบบคะแนนนี้รองรับเฉพาะ 18 หลุม");
+    }
+
+    if (scoring === "double_peoria") {
+      const pars = chosenLayouts.flatMap(l => l.hole_pars ?? []);
+      if (![pars.slice(0, 9), pars.slice(9, 18)].every(nine => [3, 4, 5].every(par => nine.includes(par)))) {
+        return fail("Double Peoria ต้องมีพาร์ 3, 4 และ 5 ครบทั้งสองครึ่ง");
+      }
     }
 
     if (!type || !format || !scoring || !flight || !startType || !visibility) {
@@ -953,23 +965,27 @@ export default function TournamentForm({
                 <option value="">เลือกระบบคะแนน</option>
                 {(scoringOptions[format] ?? []).map(s => (
                   <option key={s} value={s}>
-                    {scoringLabels[s]}{supportsTournamentScorecard(type, format, s) ? "" : " (ยังไม่รองรับการจดในแอป)"}
+                    {scoringLabels[s]}{s === "custom" ? " (ผู้จัดลงผลเอง)" : (supportsTournamentScorecard(type, format, s) || supportsTournamentMatchPlay(type, format, s) || supportsTeamScorecard(type, format, s)) ? "" : " (ยังไม่รองรับการจดในแอป)"}
                   </option>
                 ))}
               </select>
             </label>
             <div id="tournament-scorecard-support" role="status"
               className={`rounded-xl px-3 py-2 text-sm ${scorecardUnsupported ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-900"}`}>
-              {scorecardSupported ? (
+              {manualCustom ? <p>Custom: ผู้จัดกำหนดกติกาและลงคะแนนรวมเอง แล้วประกาศอันดับในแอป</p> : scorecardSupported ? (
                 <>
-                  <p className="font-semibold">รูปแบบนี้จดสกอร์ในแอปได้</p>
-                  {scoring === "net" && <p>ผู้จัดกรอกแต้มต่อให้ครบก่อนเริ่มแข่ง ผู้เล่นกรอกจำนวนตีจริง</p>}
+                  <p className="font-semibold">{matchPlaySupported ? "รูปแบบนี้บันทึกผลคู่แข่งในแอปได้" : "รูปแบบนี้จดสกอร์ในแอปได้"}</p>
+                  {matchPlaySupported && <p>{type === "team" ? "ผู้จัดตั้งทีมและจับคู่หลังเช็กอิน กัปตันทั้งสองฝ่ายยืนยันผลหลุม ใช้จำนวนตีจริงโดยไม่หักแต้มต่อ" : "ผู้จัดจับคู่ผู้เล่นหลังเช็กอิน ทั้งสองฝ่ายยืนยันผลหลุม ใช้จำนวนตีจริงโดยไม่หักแต้มต่อ"}</p>}
+                  {scoring === "net" && !teamScorecardSupported && <p>ผู้จัดกรอกแต้มต่อให้ครบก่อนเริ่มแข่ง ผู้เล่นกรอกจำนวนตีจริง</p>}
+                  {teamScorecardSupported && <p>ผู้จัดตั้งทีมแยกจากก๊วนออกรอบ แล้วเลือกผู้จดสกอร์ของแต่ละทีม</p>}
                   {scoring === "system_36" && <p>รองรับ 18 หลุม ระบบคิดแต้มต่อจากจำนวนตีจริงเมื่อกรอกครบ ไม่ต้องกรอกแต้มต่อเอง</p>}
+                  {scoring === "stableford" && <p>{type === "team" ? "รวมแต้ม Stableford ของสมาชิกทุกคน ทีมที่ได้แต้มมากที่สุดชนะ" : "Stableford แบบ Gross ไม่หักแต้มต่อ คนที่ได้แต้มมากที่สุดขึ้นอันดับแรก"}</p>}
+                  {scoring === "double_peoria" && <p>ใช้สนาม 18 หลุมที่มีพาร์ 3, 4 และ 5 ครบทั้งสองครึ่ง ระบบสุ่มและซ่อนหลุมที่ใช้จนปิดรอบ</p>}
                 </>
               ) : (
                 <>
                   {scorecardUnsupported && <p className="font-semibold">รูปแบบนี้ไม่มีสกอร์การ์ดหรือตารางอันดับในแอป</p>}
-                  <p>{tournamentScorecardFormats}</p>
+                  <p>{tournamentScorecardFormats} และบันทึกผลคู่แข่งได้ใน Match Play แบบบุคคลหรือทีม</p>
                 </>
               )}
             </div>
