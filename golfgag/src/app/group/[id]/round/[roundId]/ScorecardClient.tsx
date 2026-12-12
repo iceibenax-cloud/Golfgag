@@ -1,5 +1,6 @@
 "use client";
 
+import { RoundScorecard } from "@/components/RoundScorecard";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -780,23 +781,6 @@ async function saveManagedPlayers() {
 
   const currentHole = holes[currentHoleIndex];
 
-  const holeSegments: { label: string; holes: Hole[] }[] = [];
-  for (let i = 0; i < holes.length; i += 9) {
-    const chunk = holes.slice(i, i + 9);
-    const segmentIndex = Math.floor(i / 9) + 1;
-    holeSegments.push({
-      label:
-        holes.length <= 9
-          ? "TOT"
-          : segmentIndex === 1
-            ? "OUT"
-            : segmentIndex === 2
-              ? "IN"
-              : `N${segmentIndex * 9}`,
-      holes: chunk,
-    });
-  }
-
   if (loading) {
     return (
       <main className="min-h-screen bg-green-50 p-6">
@@ -1036,156 +1020,19 @@ async function saveManagedPlayers() {
   </div>
 )}
         {showScorecard && (
-          <section className="rounded-3xl border border-green-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-bold text-green-900">
-                  📋 Scorecard
-                </h2>
-                <p className="text-xs text-gray-500">
-                  {round.course_name} · {round.play_date}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopySummary}
-                  className="rounded-lg bg-green-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-green-800"
-                >
-                  {copied ? "✓ ก๊อปแล้ว!" : "📋 ก๊อปสรุปส่งแชท"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowScorecard(false)}
-                  className="rounded-lg bg-gray-100 px-2.5 py-1.5 text-xs font-semibold text-gray-600"
-                >
-                  ปิด ✕
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {holeSegments.map((seg, segIdx) => {
-                const segPar = seg.holes.reduce((sum, h) => sum + h.par, 0);
-
-                return (
-                  <div
-                    key={segIdx}
-                    className="overflow-x-auto rounded-2xl border border-gray-200"
-                  >
-                    <table className="w-full border-collapse text-center text-xs">
-                      <thead>
-                        <tr className="bg-green-800 text-white">
-                          <th className="sticky left-0 z-10 bg-green-800 px-2.5 py-2 text-left font-bold">
-                            HOLE
-                          </th>
-                          {seg.holes.map((h) => (
-                            <th
-                              key={h.number}
-                              className="px-2 py-2 font-bold"
-                            >
-                              {h.number}
-                            </th>
-                          ))}
-                          <th className="bg-green-900 px-2 py-2 font-bold">
-                            {seg.label}
-                          </th>
-                          {segIdx === holeSegments.length - 1 &&
-                            holes.length > 9 && (
-                              <th className="bg-green-950 px-2 py-2 font-bold">
-                                TOT
-                              </th>
-                            )}
-                        </tr>
-                        <tr className="bg-sky-50 font-semibold text-sky-900">
-                          <td className="sticky left-0 z-10 bg-sky-50 px-2.5 py-1.5 text-left font-bold">
-                            PAR
-                          </td>
-                          {seg.holes.map((h) => (
-                            <td key={h.number} className="px-2 py-1.5">
-                              {h.par}
-                            </td>
-                          ))}
-                          <td className="bg-sky-100 px-2 py-1.5 font-bold">
-                            {segPar}
-                          </td>
-                          {segIdx === holeSegments.length - 1 &&
-                            holes.length > 9 && (
-                              <td className="bg-sky-200 px-2 py-1.5 font-bold">
-                                {holes.reduce((sum, h) => sum + h.par, 0)}
-                              </td>
-                            )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {players.map((player) => {
-                          const segStrokes = seg.holes.reduce((sum, h) => {
-                            const val = scores[`${player.id}-${h.number}`];
-                            return val ? sum + Number(val) : sum;
-                          }, 0);
-                          const hasSegScore = seg.holes.some((h) => {
-                            const val = scores[`${player.id}-${h.number}`];
-                            return val !== undefined && val !== "";
-                          });
-
-                          const summary = getPlayerSummary(player.id);
-
-                          return (
-                            <tr key={player.id} className="bg-white">
-                              <td className="sticky left-0 z-10 bg-white px-2.5 py-2 text-left font-bold text-gray-800">
-                                {player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}
-                              </td>
-                              {seg.holes.map((h) => {
-                                const raw =
-                                  scores[`${player.id}-${h.number}`] ?? "";
-                                const num = Number(raw);
-                                const hasVal = raw !== "";
-                                return (
-                                  <td key={h.number} className="p-1">
-                                    <span
-                                      className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-xs font-bold ${
-                                        hasVal
-                                          ? getScoreStyle(num, h.par)
-                                          : "text-gray-300"
-                                      }`}
-                                    >
-                                      {hasVal ? num : "-"}
-                                    </span>
-                                  </td>
-                                );
-                              })}
-                              <td className="bg-gray-50 px-2 py-2 font-bold text-gray-800">
-                                {hasSegScore ? segStrokes : "-"}
-                              </td>
-                              {segIdx === holeSegments.length - 1 &&
-                                holes.length > 9 && (
-                                  <td className="bg-green-50 px-2 py-2 font-bold text-green-900">
-                                    {summary.completed > 0 ? (
-                                      <div>
-                                        <div>{summary.totalStrokes}</div>
-                                        <div className="text-[10px] font-semibold text-green-700">
-                                          (
-                                          {getDifferenceText(
-                                            summary.difference
-                                          )}
-                                          )
-                                        </div>
-                                      </div>
-                                    ) : (
-                                      "-"
-                                    )}
-                                  </td>
-                                )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <RoundScorecard
+            course={round.course_name}
+            date={round.play_date}
+            holes={holes}
+            players={players.map((player) => ({ id: player.id, name: player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ" }))}
+            scores={scores}
+            getPlayerSummary={getPlayerSummary}
+            getScoreStyle={getScoreStyle}
+            getDifferenceText={getDifferenceText}
+            copied={copied}
+            onCopy={handleCopySummary}
+            onClose={() => setShowScorecard(false)}
+          />
         )}
 
         {showSummary && (
