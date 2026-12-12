@@ -412,40 +412,39 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                     <p className="px-1 pb-2 text-xs text-gray-600">
                       {round.can_score ? "แสดงคะแนนที่บันทึกแล้ว แตะเลขหลุมเพื่อกลับไปแก้" : "แสดงคะแนนที่บันทึกแล้ว"}
                     </p>
-                    <p className="px-1 pb-2 text-xs text-gray-600 sm:hidden">เลื่อนตารางซ้าย–ขวาเพื่อดูทุกหลุม</p>
                     <div className="space-y-3">
                       {splitScorecard(round.pars, round.strokes).map((segment, index, segments) => {
                         const showTotal = segments.length > 1 && index === segments.length - 1;
                         return (
-                          <div key={segment.label} className="overflow-x-auto rounded-xl border border-gray-200"
-                            role="region" aria-label={`สกอร์การ์ดของฉัน ${segment.label}`} tabIndex={0}>
-                            <table className="w-full border-collapse text-center text-xs tabular-nums" aria-label={`สกอร์การ์ด ${segment.label}`}>
+                          <div key={segment.label} className="min-w-0 rounded-xl border border-gray-200"
+                            role="region" aria-label={`สกอร์การ์ดของฉัน ${segment.label}`}>
+                            <table className="w-full table-fixed border-collapse text-center text-[11px] tabular-nums sm:table-auto sm:text-xs" aria-label={`สกอร์การ์ด ${segment.label}`}>
                               <thead>
                                 <tr className="bg-green-800 text-white">
-                                  <th scope="col" className="sticky left-0 z-10 bg-green-800 px-2 py-2 text-left">HOLE</th>
-                                  {segment.holes.map(({ number }) => <th scope="col" key={number} className="min-w-9 px-1 py-2">{number}</th>)}
-                                  <th scope="col" className="bg-green-900 px-2 py-2">{segment.label}</th>
-                                  {showTotal && <th scope="col" className="bg-green-950 px-2 py-2">TOT</th>}
+                                  <th scope="col" className="w-[15%] rounded-tl-xl bg-green-800 px-1 py-2 text-left sm:w-auto sm:px-2">HOLE</th>
+                                  {segment.holes.map(({ number }) => <th scope="col" key={number} className="px-0 py-2 sm:min-w-9 sm:px-1">{number}</th>)}
+                                  <th scope="col" className="hidden bg-green-900 px-2 py-2 sm:table-cell">{segment.label}</th>
+                                  {showTotal && <th scope="col" className="hidden bg-green-950 px-2 py-2 sm:table-cell">TOT</th>}
                                 </tr>
                               </thead>
                               <tbody>
                                 <tr className="bg-sky-50 text-sky-900">
-                                  <th scope="row" className="sticky left-0 z-10 bg-sky-50 px-2 py-1.5 text-left">PAR</th>
+                                  <th scope="row" className="bg-sky-50 px-1 py-1.5 text-left sm:px-2">PAR</th>
                                   {segment.holes.map(({ number, par }) => <td key={number} className="py-1.5">{par}</td>)}
-                                  <td className="bg-sky-100 px-2 font-bold">{segment.fullPar}</td>
-                                  {showTotal && <td className="bg-sky-200 px-2 font-bold">{round.pars?.reduce((sum, par) => sum + par, 0)}</td>}
+                                  <td className="hidden bg-sky-100 px-2 font-bold sm:table-cell">{segment.fullPar}</td>
+                                  {showTotal && <td className="hidden bg-sky-200 px-2 font-bold sm:table-cell">{round.pars?.reduce((sum, par) => sum + par, 0)}</td>}
                                 </tr>
                                 <tr className="bg-white">
-                                  <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-white px-2 text-left text-green-950">ฉัน</th>
+                                  <th scope="row" className="whitespace-nowrap bg-white px-1 text-left text-green-950 sm:px-2">ฉัน</th>
                                   {segment.holes.map(({ number, par, score }) => {
                                     const badge = (
                                       <>
-                                        <span className={`inline-flex h-6 w-6 items-center justify-center rounded-md border font-bold ${scoreAppearance(score, par).color}`}>{score ?? "–"}</span>
-                                        <span className="text-[10px] text-gray-600">{score == null ? "" : relativeToPar(score - par)}</span>
+                                        <span className={`inline-flex h-5 w-4/5 max-w-6 items-center justify-center rounded border font-bold sm:h-6 sm:w-6 ${scoreAppearance(score, par).color}`}>{score ?? "–"}</span>
+                                        <span className="text-[10px] leading-none text-gray-600">{score == null ? "" : relativeToPar(score - par)}</span>
                                       </>
                                     );
                                     return (
-                                      <td key={number} className="p-0.5">
+                                      <td key={number} className="p-0 sm:p-0.5">
                                         {round.can_score ? (
                                           <button type="button" disabled={pending} onClick={() => jumpFromCard(number)}
                                             aria-label={`ไปจดสกอร์หลุม ${number} · ${score == null ? "ยังไม่บันทึก" : score + " สโตรก " + relativeToPar(score - par)}`}
@@ -454,12 +453,12 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                                       </td>
                                     );
                                   })}
-                                  <td className="bg-gray-50 px-2 py-1 font-bold">
+                                  <td className="hidden bg-gray-50 px-2 py-1 font-bold sm:table-cell">
                                     {segment.subtotal.strokes || "–"}
                                     {segment.subtotal.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})</span>}
                                   </td>
                                   {showTotal && (
-                                    <td className="bg-green-50 px-2 py-1 font-bold text-green-900">
+                                    <td className="hidden bg-green-50 px-2 py-1 font-bold text-green-900 sm:table-cell">
                                       {totals.strokes || "–"}
                                       {totals.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(totals.strokes - totals.par)})</span>}
                                     </td>
@@ -467,6 +466,10 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                                 </tr>
                               </tbody>
                             </table>
+                            <div className="flex flex-wrap justify-between gap-1 rounded-b-xl border-t border-green-100 bg-green-50 px-2 py-2 text-xs font-bold text-green-950 sm:hidden">
+                              <span>{segment.label}: {segment.subtotal.strokes || "–"}{segment.subtotal.strokes > 0 && ` (${relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})`}</span>
+                              {showTotal && <span>TOT: {totals.strokes || "–"}{totals.strokes > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}</span>}
+                            </div>
                           </div>
                         );
                       })}
