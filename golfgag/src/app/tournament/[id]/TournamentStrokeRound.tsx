@@ -63,6 +63,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
+  const holeButtons = useRef<HTMLDivElement>(null);
   const [showPendingCards, setShowPendingCards] = useState(false);
   const [pendingCardsPage, setPendingCardsPage] = useState(0);
   const [pendingCards, setPendingCards] = useState<{ total: number; names: string[] } | null>(null);
@@ -125,14 +126,20 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
   }
 
   function selectHole(n: number) {
-    if (pending || n === hole || n < 1 || n > (round?.pars?.length ?? 0)) return;
+    if (pending || n < 1 || n > (round?.pars?.length ?? 0)) return false;
+    if (n === hole) return true;
     if (!stale && round?.can_score && inputChanged &&
-      !window.confirm("เปลี่ยนหลุมโดยไม่บันทึกคะแนนที่แก้ไว้?")) return;
+      !window.confirm("เปลี่ยนหลุมโดยไม่บันทึกคะแนนที่แก้ไว้?")) return false;
     setHole(n);
     const value = round?.strokes?.[n - 1];
     setInput(value == null ? "" : String(value));
     setNotice("");
     if (!stale) setError("");
+    return true;
+  }
+
+  function jumpFromCard(n: number) {
+    if (selectHole(n)) holeButtons.current?.querySelector<HTMLButtonElement>(`[data-hole="${n}"]`)?.focus();
   }
 
   async function setRoundState(close: boolean) {
@@ -336,9 +343,9 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                     <span aria-hidden="true" className="text-sm text-gray-500">PAR</span>
                     <span aria-hidden="true" className="rounded-xl bg-sky-100 px-4 py-2 text-2xl font-bold text-sky-700">{par}</span>
                   </div>
-                  <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-9" aria-label="เลือกหลุม">
+                  <div ref={holeButtons} className="grid grid-cols-6 gap-1.5 sm:grid-cols-9" aria-label="เลือกหลุม">
                     {round.pars.map((_,i) => (
-                      <button type="button" key={i} onClick={() => selectHole(i+1)} disabled={pending} aria-pressed={hole===i+1}
+                      <button type="button" key={i} data-hole={i+1} onClick={() => selectHole(i+1)} disabled={pending} aria-pressed={hole===i+1}
                         aria-label={"หลุม " + (i+1)} aria-description={round.strokes?.[i] == null ? "ยังไม่บันทึกคะแนน" : "บันทึกแล้ว " + round.strokes[i] + " สโตรก"}
                         className={"min-h-11 rounded-lg border px-1 text-sm font-bold " +
                           (hole===i+1 ? "border-green-700 bg-green-700 text-white" : "border-transparent bg-green-50 text-green-800")}>
@@ -382,6 +389,53 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                 ) : (
                   <p className="rounded-xl bg-green-50 p-3 text-sm">คะแนนของฉัน หลุม {hole}: {score ?? "–"}{score !== null && ` (${relativeToPar(score - par)})`}</p>
                 )}
+                <details className="rounded-2xl border border-green-100 bg-white">
+                  <summary className="min-h-11 cursor-pointer rounded-2xl px-3 py-3 text-sm font-bold text-green-900 focus-visible:outline-2 focus-visible:outline-green-700">
+                    ดูสกอร์การ์ดของฉัน · {filled.length}/{round.pars.length} หลุม
+                  </summary>
+                  <div className="px-2 pb-3 sm:px-3">
+                    <p className="px-1 pb-2 text-xs text-gray-600">
+                      {round.can_score ? "แสดงคะแนนที่บันทึกแล้ว แตะเลขหลุมเพื่อกลับไปแก้" : "แสดงคะแนนที่บันทึกแล้ว"}
+                    </p>
+                    <table aria-label="สกอร์การ์ดของฉัน" className="w-full text-center text-sm tabular-nums">
+                      <thead className="bg-green-50 text-xs text-green-950">
+                        <tr>
+                          <th scope="col" className="p-2">หลุม</th>
+                          <th scope="col" className="p-2">พาร์</th>
+                          <th scope="col" className="p-2">คะแนน</th>
+                          <th scope="col" className="p-2">เทียบพาร์</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {round.pars.map((holePar, index) => {
+                          const saved = round.strokes?.[index] ?? null;
+                          const number = index + 1;
+                          return (
+                            <tr key={number} className={`border-b border-green-50 ${saved === null ? "text-gray-600" : "text-gray-900"}`}>
+                              <th scope="row" className="font-semibold">
+                                {round.can_score ? (
+                                  <button type="button" disabled={pending} onClick={() => jumpFromCard(number)} aria-label={`ไปจดสกอร์หลุม ${number}`}
+                                    className="min-h-11 min-w-11 rounded-lg text-green-800 underline underline-offset-2 disabled:opacity-50">{number}</button>
+                                ) : <span className="inline-block p-2">{number}</span>}
+                              </th>
+                              <td className="p-2">{holePar}</td>
+                              <td className="p-2">{saved === null ? <span aria-label="ยังไม่บันทึกคะแนน">–</span> : saved}</td>
+                              <td className="p-2">{saved === null ? "–" : relativeToPar(saved - holePar)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot className="bg-green-50 text-xs font-bold text-green-950 sm:text-sm">
+                        <tr>
+                          <th scope="row" className="px-1 py-2">รวมที่บันทึก</th>
+                          <td className="p-2">{filled.length ? totals.par : "–"}</td>
+                          <td className="p-2">{filled.length ? totals.strokes : "–"}</td>
+                          <td className="p-2">{filled.length ? relativeToPar(totals.strokes - totals.par) : "–"}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </details>
                 {round.can_manage_submission && !round.submitted_at && allFilled && (
                   <div className="space-y-2 border-t border-green-200 pt-3 text-sm">
                     <p>{inputChanged ? "บันทึกคะแนนที่แก้ก่อนยืนยันส่ง" : "กรอกครบแล้ว ตรวจสกอร์ก่อนยืนยันส่งให้ผู้จัด"}</p>
