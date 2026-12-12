@@ -22,7 +22,7 @@ async function verifyRecovery(): Promise<Verification> {
   const client = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    { auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false, storageKey: "golfgag-password-recovery" } },
+    { auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false, storageKey: `golfgag-password-recovery-${crypto.randomUUID()}` } },
   );
   try {
     const { data, error } = await client.auth.setSession({
