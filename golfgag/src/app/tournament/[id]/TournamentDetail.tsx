@@ -586,7 +586,7 @@ export default function TournamentDetail({ id }: { id: string }) {
         {registrationInstalled && tournament?.id === id &&
           (owner || tournament.registered) && tournament.status !== "draft" && tournament.status !== "cancelled" &&
           tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
-            <TournamentStrokeRound key={"stroke-round:" + id} id={id} owner={owner} onStatusChange={status => {
+            <TournamentStrokeRound key={"stroke-round:" + id} id={id} owner={owner} layouts={layouts} onStatusChange={status => {
               setTournament(current => current ? { ...current, status, registration_available: false } : null);
               setRefresh(current => current + 1);
             }} />
