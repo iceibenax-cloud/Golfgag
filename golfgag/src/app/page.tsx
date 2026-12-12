@@ -24,8 +24,8 @@ export default function Home() {
     {
       icon: "🏆",
       title: "Ranking",
-      desc: "ดูอันดับนักกอล์ฟ",
-      path: null,
+      desc: "ดูอันดับสกอร์เฉลี่ยในก๊วน",
+      path: "/ranking",
     },
     {
       icon: "👤",
