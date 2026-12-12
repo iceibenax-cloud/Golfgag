@@ -298,7 +298,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
 
   if (state === "hidden") return null;
   return (
-    <section aria-label="สกอร์การแข่งขัน" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
+    <section id="tournament-score-entry" tabIndex={-1} aria-label="สกอร์การแข่งขัน" className="scroll-mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm focus-visible:outline-2 focus-visible:outline-green-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">สกอร์การแข่งขัน</h2>
         <button type="button" disabled={state === "loading" || pending} onClick={reload} className="min-h-11 text-sm font-semibold underline disabled:opacity-50">อัปเดตสกอร์</button>
