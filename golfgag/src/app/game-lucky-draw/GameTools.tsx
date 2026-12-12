@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { PrizeWheel, type WheelKind, type WheelResult } from "./PrizeWheel";
+import { WHEEL_SPIN_MS, wheelStopAngle } from "./wheel";
 import { drawOne, grandPrizePool, MAX_INPUT_LENGTH, MAX_PLAYERS, MAX_TEAMS, parseNames, splitTeams, type GrandPrizeEligibility } from "./draw";
 
 const field = "w-full rounded-xl border border-[#9bad9e] bg-white px-3 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048] disabled:bg-[#f5f7ef]";
@@ -87,6 +89,8 @@ function Teams() {
   );
 }
 
+type ActiveSpin = WheelResult & { remainingAfterDraw: string[] };
+
 function LuckyDraw() {
   const [names, setNames] = useState("");
   const [remaining, setRemaining] = useState<string[] | null>(null);
@@ -98,15 +102,85 @@ function LuckyDraw() {
   const [grandPending, setGrandPending] = useState(false);
   const [grandError, setGrandError] = useState("");
   const grandPool = grandPrizePool(remaining ?? [], winners, eligibility);
+  const [spin, setSpin] = useState<ActiveSpin | null>(null);
+  const [wheelResult, setWheelResult] = useState<WheelResult | null>(null);
+  const spinLock = useRef(false);
+  const wheelRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  let wheelPool = spin?.pool ?? wheelResult?.pool ?? remaining ?? [];
+  if (!spin && !wheelResult && remaining === null && names.trim()) {
+    try {
+      wheelPool = parseNames(names);
+    } catch {
+      // Validation is shown when the user submits, not while pasting or typing.
+    }
+  }
+
+  useEffect(() => {
+    if (!spin) return;
+    let active = true;
+    let animation: Animation | undefined;
+    let timeout: number | undefined;
+    function finish() {
+      if (!active || !spin) return;
+      active = false;
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      setWheelResult(spin);
+      if (spin.kind === "grand") {
+        setGrandWinner(spin.winner);
+        setGrandPending(false);
+      } else {
+        setRemaining(spin.remainingAfterDraw);
+        setWinners((current) => [...current, spin.winner]);
+      }
+      setSpin(null);
+      spinLock.current = false;
+    }
+
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reduceMotion || !wheelRef.current?.animate) {
+      timeout = window.setTimeout(finish, 0);
+    } else {
+      stageRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      try {
+        animation = wheelRef.current.animate([
+          { transform: "rotate(0deg)" },
+          { transform: `rotate(${spin.angle}deg)` },
+        ], { duration: WHEEL_SPIN_MS, easing: "cubic-bezier(.12,.72,.13,1)", fill: "forwards" });
+        animation.finished.then(finish, finish);
+        timeout = window.setTimeout(finish, WHEEL_SPIN_MS + 250);
+      } catch {
+        timeout = window.setTimeout(finish, 0);
+      }
+    }
+
+    return () => {
+      active = false;
+      if (timeout !== undefined) window.clearTimeout(timeout);
+      animation?.cancel();
+    };
+  }, [spin]);
+
+  function startSpin(kind: WheelKind, pool: readonly string[]) {
+    if (spinLock.current) return;
+    const result = drawOne(pool);
+    if (!result) return;
+    spinLock.current = true;
+    setSpin({
+      kind,
+      pool,
+      winner: result.winner,
+      angle: wheelStopAngle(pool.length, pool.indexOf(result.winner)),
+      remainingAfterDraw: result.remaining,
+    });
+  }
+
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (resetPending || grandPending || grandWinner !== null) return;
+    if (resetPending || grandPending || grandWinner !== null || spinLock.current) return;
     try {
-      const result = drawOne(remaining ?? parseNames(names));
-      if (!result) return;
-      setRemaining(result.remaining);
-      setWinners((current) => [...current, result.winner]);
+      startSpin("regular", remaining ?? parseNames(names));
       setError("");
     } catch (error) {
       setError(error instanceof Error ? error.message : "จับรางวัลไม่สำเร็จ");
@@ -114,12 +188,9 @@ function LuckyDraw() {
   }
 
   function drawGrandPrize() {
-    if (!grandPending || resetPending || grandWinner !== null) return;
+    if (!grandPending || resetPending || grandWinner !== null || spinLock.current) return;
     try {
-      const result = drawOne(grandPool);
-      if (!result) return;
-      setGrandWinner(result.winner);
-      setGrandPending(false);
+      startSpin("grand", grandPool);
       setGrandError("");
     } catch {
       setGrandError("จับรางวัลใหญ่ไม่สำเร็จ ลองอีกครั้งได้");
@@ -127,6 +198,8 @@ function LuckyDraw() {
   }
 
   function reset() {
+    if (spinLock.current) return;
+    setWheelResult(null);
     setEligibility("everyone");
     setGrandWinner(null);
     setGrandPending(false);
@@ -141,20 +214,17 @@ function LuckyDraw() {
     <section id="game-draw" aria-labelledby="draw-title" className="space-y-4">
       <h2 id="draw-title" className="text-xl font-bold">จับรางวัล Lucky Draw</h2>
       <p className="text-sm text-[#55745d]">รางวัลทั่วไปสุ่มทีละคนแบบไม่ซ้ำ ส่วนรางวัลใหญ่เลือกได้ว่าจะให้ใครกลับมาลุ้น</p>
+      <PrizeWheel wheelRef={wheelRef} stageRef={stageRef} pool={wheelPool} spinning={spin?.kind ?? null} result={wheelResult} />
       <form onSubmit={onSubmit} className="space-y-4">
-        <NameList id="draw-names" value={names} setValue={(value) => { setNames(value); setError(""); }} locked={remaining !== null} />
+        <NameList id="draw-names" value={names} setValue={(value) => { setNames(value); setError(""); }} locked={remaining !== null || spin !== null} />
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <button type="submit" disabled={remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
-          {grandWinner !== null ? "ปิดรอบรางวัลทั่วไปแล้ว" : remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
+        <button type="submit" disabled={spin !== null || remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
+          {spin !== null ? "กำลังหมุนวงล้อ…" : grandWinner !== null ? "ปิดรอบรางวัลทั่วไปแล้ว" : remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
         </button>
       </form>
       {winners.length > 0 && (
         <div className="space-y-4">
-          <div role="status" className="rounded-2xl bg-[#e5efdf] p-4 text-center">
-            <p className="text-sm font-semibold text-[#55745d]">ผู้ได้รางวัลทั่วไปล่าสุด</p>
-            <p className="mt-1 break-words text-2xl font-bold">{winners.at(-1)}</p>
-            <p className="mt-2 text-sm">ยังไม่ได้รางวัลทั่วไป {remaining?.length} คน</p>
-          </div>
+          <p className="text-sm text-[#55745d]">ยังไม่ได้รางวัลทั่วไป {remaining?.length} คน</p>
           <details className="rounded-xl border border-green-100 px-4">
             <summary className="cursor-pointer py-3 font-semibold">รายชื่อผู้ได้รางวัลทั่วไป ({winners.length})</summary>
             <ol className="ml-6 list-decimal space-y-1 break-words pb-3">
@@ -164,14 +234,14 @@ function LuckyDraw() {
           <section className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4" aria-labelledby="grand-title">
             <h3 id="grand-title" className="text-lg font-bold text-amber-950">🏆 รางวัลใหญ่</h3>
             {grandWinner !== null ? (
-              <div role="status" className="rounded-xl bg-white p-3 text-center">
+              <div className="rounded-xl bg-white p-3 text-center">
                 <p className="text-sm font-semibold text-[#55745d]">ผู้ได้รางวัลใหญ่</p>
                 <p className="mt-1 break-words text-2xl font-bold">{grandWinner}</p>
                 <p className="mt-2 text-sm">จับจาก {eligibility === "everyone" ? "ทุกคน" : "คนที่ยังไม่ได้รางวัล"} ({grandPool.length} คน)</p>
               </div>
             ) : (
               <>
-                <fieldset className="space-y-2" disabled={grandPending || resetPending}>
+                <fieldset className="space-y-2" disabled={spin !== null || grandPending || resetPending}>
                   <legend className="mb-2 font-semibold">ใครมีสิทธิ์ลุ้นรางวัลใหญ่?</legend>
                   {([
                     ["everyone", "ทุกคนลุ้นใหม่", "รวมคนที่เคยได้รางวัลทั่วไปแล้ว"],
@@ -194,12 +264,12 @@ function LuckyDraw() {
                     <p className="text-sm">ยืนยันแล้วจะจับรางวัลใหญ่ 1 คนและปิดรอบ ผลรางวัลทั่วไปจะยังอยู่</p>
                     {grandError && <p role="alert" className="text-sm font-semibold text-red-700">{grandError}</p>}
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={drawGrandPrize} className={primary}>ยืนยันจับรางวัลใหญ่</button>
-                      <button type="button" onClick={() => { setGrandPending(false); setGrandError(""); }} className={secondary}>กลับไปเลือก</button>
+                      <button type="button" disabled={spin !== null} onClick={drawGrandPrize} className={primary}>ยืนยันจับรางวัลใหญ่</button>
+                      <button type="button" disabled={spin !== null} onClick={() => { setGrandPending(false); setGrandError(""); }} className={`${secondary} disabled:opacity-60`}>กลับไปเลือก</button>
                     </div>
                   </div>
                 ) : (
-                  <button type="button" disabled={grandPool.length === 0 || resetPending} onClick={() => setGrandPending(true)} className={`${primary} w-full`}>
+                  <button type="button" disabled={spin !== null || grandPool.length === 0 || resetPending} onClick={() => setGrandPending(true)} className={`${primary} w-full`}>
                     จับรางวัลใหญ่
                   </button>
                 )}
@@ -215,7 +285,7 @@ function LuckyDraw() {
               </div>
             </div>
           ) : (
-            <button type="button" disabled={grandPending} onClick={() => setResetPending(true)} className={`${secondary} disabled:opacity-60`}>เริ่มรอบใหม่</button>
+            <button type="button" disabled={spin !== null || grandPending} onClick={() => setResetPending(true)} className={`${secondary} disabled:opacity-60`}>เริ่มรอบใหม่</button>
           )}
         </div>
       )}
