@@ -7,6 +7,7 @@ import TournamentPairings from "./TournamentPairings";
 import TournamentMyFlight from "./TournamentMyFlight";
 import TournamentNetHandicaps from "./TournamentNetHandicaps";
 import TournamentStrokeRound from "./TournamentStrokeRound";
+import { supportsTournamentScorecard, tournamentScorecardFormats } from "../strokeScorecardSupport";
 import TournamentGrossLeaderboard from "./TournamentGrossLeaderboard";
 import TournamentScoreReview from "./TournamentScoreReview";
 
@@ -177,8 +178,10 @@ export default function TournamentDetail({ id }: { id: string }) {
   const rosterVisible = registrationInstalled && owner && tournament?.status !== "draft";
   const isDraftOwner = owner && tournament?.status === "draft";
   const net = tournament?.scoring_method === "net";
-  const hasStrokePanels = registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
-    tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && (tournament.scoring_method === "gross" || net);
+  const scorecardSupported = tournament
+    ? supportsTournamentScorecard(tournament.competition_type, tournament.competition_format, tournament.scoring_method)
+    : false;
+  const hasStrokePanels = registrationInstalled && tournament?.id === id && (owner || tournament.registered) && scorecardSupported;
   const showScorePanel = hasStrokePanels && tournament.status !== "draft" && tournament.status !== "cancelled";
   const showRankPanel = hasStrokePanels && (tournament.status === "in_progress" || tournament.status === "completed");
 
@@ -464,6 +467,12 @@ export default function TournamentDetail({ id }: { id: string }) {
                 <div><dt className="text-gray-600">ปิดรับสมัคร (เวลาไทย)</dt><dd>{tournament.registration_deadline ? deadlineFormat.format(new Date(tournament.registration_deadline)) : "ยังไม่กำหนด"}</dd></div>
                 <div><dt className="text-gray-600">การมองเห็น</dt><dd>{tournament.visibility === "public" ? "สาธารณะ" : "ส่วนตัว"}</dd></div>
               </dl>
+              {!scorecardSupported && (
+                <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p className="font-semibold">รูปแบบนี้ไม่มีสกอร์การ์ดหรือตารางอันดับในแอป</p>
+                  {isDraftOwner && <p>{tournamentScorecardFormats}</p>}
+                </div>
+              )}
               {tournament.description && <p className="whitespace-pre-wrap break-words border-t border-green-100 pt-3 text-sm">{tournament.description}</p>}
             </section>
 
@@ -622,7 +631,7 @@ export default function TournamentDetail({ id }: { id: string }) {
             <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} net={net} liveRound={tournament.status === "in_progress"} />
           )}
         {owner && tournament?.id === id && tournament.status === "completed" &&
-          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && (tournament.scoring_method === "gross" || net) && (
+          scorecardSupported && (
             <TournamentScoreReview key={"score-review:" + id} id={id} onAmend={() => setRefresh(v => v + 1)} />
           )}
         {rosterVisible && tournament?.id === id && checkIn && (

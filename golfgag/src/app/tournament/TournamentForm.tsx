@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { supportsTournamentScorecard, tournamentScorecardFormats } from "./strokeScorecardSupport";
 
 type Course = {
   id: string;
@@ -87,6 +88,8 @@ export default function TournamentForm({
   const [format, setFormat] = useState("");
   const [scoring, setScoring] = useState("");
   const [teamSize, setTeamSize] = useState(0);
+  const scorecardSupported = supportsTournamentScorecard(type, format, scoring);
+  const scorecardUnsupported = Boolean(scoring) && !scorecardSupported;
 
   const [flight, setFlight] = useState("");
   const [lady, setLady] = useState<boolean | null>(null);
@@ -943,17 +946,32 @@ export default function TournamentForm({
                 className={field}
                 required
                 disabled={!format}
+                aria-describedby="tournament-scorecard-support"
                 value={scoring}
                 onChange={e => setScoring(e.target.value)}
               >
                 <option value="">เลือกระบบคะแนน</option>
                 {(scoringOptions[format] ?? []).map(s => (
                   <option key={s} value={s}>
-                    {scoringLabels[s]}
+                    {scoringLabels[s]}{supportsTournamentScorecard(type, format, s) ? "" : " (ยังไม่รองรับการจดในแอป)"}
                   </option>
                 ))}
               </select>
             </label>
+            <div id="tournament-scorecard-support" role="status"
+              className={`rounded-xl px-3 py-2 text-sm ${scorecardUnsupported ? "bg-amber-50 text-amber-900" : "bg-green-50 text-green-900"}`}>
+              {scorecardSupported ? (
+                <>
+                  <p className="font-semibold">รูปแบบนี้จดสกอร์ในแอปได้</p>
+                  {scoring === "net" && <p>ผู้จัดกรอกแต้มต่อให้ครบก่อนเริ่มแข่ง ผู้เล่นกรอกจำนวนตีจริง</p>}
+                </>
+              ) : (
+                <>
+                  {scorecardUnsupported && <p className="font-semibold">รูปแบบนี้ไม่มีสกอร์การ์ดหรือตารางอันดับในแอป</p>}
+                  <p>{tournamentScorecardFormats}</p>
+                </>
+              )}
+            </div>
           </section>
 
           <section className={section}>
