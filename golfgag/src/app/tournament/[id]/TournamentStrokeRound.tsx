@@ -10,6 +10,11 @@ type StrokeRound = {
   submitted_at?: string | null; can_manage_submission?: boolean;
   cards_submitted?: number | null; cards_waiting_submission?: number | null;
 };
+type ScorecardProgress = {
+  holes: number; total: number; complete: number; submitted: number; waiting: number;
+  players: { nickname: string; holes_played: number; submitted: boolean }[];
+};
+const PROGRESS_PAGE_SIZE = 25;
 const messages: Record<string, string> = {
   INVALID_STATE: "ตอนนี้เริ่มหรือปิดรอบไม่ได้ กรุณาอัปเดตสถานะ",
   PUBLISH_PAIRINGS_FIRST: "กรุณาประกาศก๊วนก่อนเริ่มการแข่งขัน",
@@ -79,10 +84,11 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
   const [notice, setNotice] = useState("");
   const busy = useRef(false);
   const holeButtons = useRef<HTMLDivElement>(null);
-  const [showPendingCards, setShowPendingCards] = useState(false);
-  const [pendingCardsPage, setPendingCardsPage] = useState(0);
-  const [pendingCards, setPendingCards] = useState<{ total: number; names: string[] } | null>(null);
-  const [pendingCardsError, setPendingCardsError] = useState(false);
+  const [showProgress, setShowProgress] = useState(false);
+  const [progressPage, setProgressPage] = useState(0);
+  const [progress, setProgress] = useState<ScorecardProgress | null>(null);
+  const [progressRefresh, setProgressRefresh] = useState(0);
+  const [progressError, setProgressError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -114,30 +120,30 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
   }, [id, revision]);
 
   useEffect(() => {
-    if (!owner || !showPendingCards) return;
+    if (!owner || !showProgress) return;
     let active = true;
-    async function loadPending() {
-      setPendingCards(null);
-      setPendingCardsError(false);
+    async function loadProgress() {
+      setProgress(null);
+      setProgressError(false);
       try {
-        const { data, error } = await supabase.rpc("get_golf_tournament_stroke_pending_cards", {
-          p_tournament_id: id, p_offset: pendingCardsPage * 25,
+        const { data, error } = await supabase.rpc("get_golf_tournament_scorecard_progress", {
+          p_tournament_id: id, p_offset: progressPage * PROGRESS_PAGE_SIZE,
         });
         if (!active) return;
-        if (error || !data) { setPendingCardsError(true); return; }
-        setPendingCards(data as { total: number; names: string[] });
+        if (error || !data) { setProgressError(true); return; }
+        setProgress(data as ScorecardProgress);
       } catch {
-        if (active) setPendingCardsError(true);
+        if (active) setProgressError(true);
       }
     }
-    void loadPending();
+    void loadProgress();
     return () => { active = false; };
-  }, [id, owner, showPendingCards, pendingCardsPage, revision, round?.cards_waiting_submission]);
+  }, [id, owner, showProgress, progressPage, progressRefresh, revision, round?.cards_waiting_submission, round?.cards_submitted]);
 
   function reload() {
     if (!stale && round?.can_score && inputChanged &&
       !window.confirm("อัปเดตและทิ้งคะแนนที่ยังไม่ได้บันทึก?")) return;
-    setError(""); setNotice(""); setState("loading"); setPendingCardsPage(0); setRevision(n => n + 1);
+    setError(""); setNotice(""); setState("loading"); setProgressPage(0); setRevision(n => n + 1);
   }
 
   function selectHole(n: number) {
@@ -318,21 +324,36 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
             {round.closed && <p className="text-sm font-semibold">ปิดการกรอกสกอร์แล้ว</p>}
             {owner && (
               <div className="space-y-2 text-sm">
-                <p>กรอกครบ {round.cards_complete}/{round.cards_total} คน{round.cards_submitted != null ? " · ยืนยันส่งแล้ว " + round.cards_submitted + " คน" : ""}</p>
+                <p>กรอกครบ {(showProgress ? progress?.complete : undefined) ?? round.cards_complete}/{round.cards_total} คน{round.cards_submitted != null ? " · ยืนยันส่งแล้ว " + (showProgress ? progress?.submitted ?? round.cards_submitted : round.cards_submitted) + " คน" : ""}</p>
                 {round.cards_waiting_submission != null && (
                   <>
-                    <button type="button" onClick={() => { setPendingCardsPage(0); setShowPendingCards(v => !v); }}
-                      aria-expanded={showPendingCards} className="min-h-11 font-semibold underline">
-                      {showPendingCards ? "ซ่อนรายชื่อ" : "ดูคนที่กรอกครบแต่ยังไม่ส่ง (" + round.cards_waiting_submission + ")"}
+                    <button type="button" onClick={() => { setProgressPage(0); setShowProgress(v => !v); }}
+                      aria-expanded={showProgress} aria-controls="tournament-scorecard-progress" className="min-h-11 font-semibold underline">
+                      {showProgress ? "ซ่อนความคืบหน้า" : "ดูความคืบหน้าการจดสกอร์"}
                     </button>
-                    {showPendingCards && (
-                      <div className="rounded-xl border border-green-100 p-3">
-                        {pendingCardsError ? <p role="alert">โหลดรายชื่อไม่สำเร็จ ลองกดอัปเดตสกอร์</p>
-                          : !pendingCards ? <p role="status">กำลังโหลดรายชื่อ...</p>
-                          : pendingCards.names.length ? <ul className="list-disc space-y-1 pl-5">{pendingCards.names.map((name,i) => <li key={i}>{name}</li>)}</ul>
-                          : <p>ไม่มีรายชื่อในหน้านี้</p>}
-                        {pendingCardsPage > 0 && <button type="button" onClick={() => setPendingCardsPage(v => v - 1)} className="mr-2 min-h-11 underline">ก่อนหน้า</button>}
-                        {pendingCards && (pendingCardsPage+1)*25 < pendingCards.total && <button type="button" onClick={() => setPendingCardsPage(v => v + 1)} className="min-h-11 underline">ถัดไป</button>}
+                    {showProgress && (
+                      <div id="tournament-scorecard-progress" className="space-y-2 rounded-xl border border-green-100 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <p className="font-bold">กรอกครบแต่ยังไม่ส่ง {progress?.waiting ?? round.cards_waiting_submission} คน</p>
+                          <button type="button" onClick={() => { setProgressPage(0); setProgressRefresh(n => n + 1); }}
+                            className="min-h-11 text-xs font-semibold underline">อัปเดตความคืบหน้า</button>
+                        </div>
+                        {progressError ? <p role="alert">โหลดความคืบหน้าไม่สำเร็จ ลองอัปเดตอีกครั้ง</p>
+                          : !progress ? <p role="status">กำลังโหลดความคืบหน้า...</p>
+                          : progress.players.length ? (
+                            <ul className="divide-y divide-green-100">
+                              {progress.players.map((player, index) => (
+                                <li key={index} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                                  <span className="min-w-0 break-words font-semibold">{player.nickname}</span>
+                                  <span className="text-xs text-gray-700">{player.holes_played}/{progress.holes} หลุม · {player.submitted ? "ส่งแล้ว"
+                                    : player.holes_played === progress.holes ? "กรอกครบแต่ยังไม่ส่ง"
+                                      : player.holes_played === 0 ? "ยังไม่เริ่ม" : "กำลังจด"}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : <p>ไม่มีรายชื่อในหน้านี้</p>}
+                        {progressPage > 0 && <button type="button" onClick={() => setProgressPage(v => v - 1)} className="mr-2 min-h-11 underline">รายชื่อก่อนหน้า</button>}
+                        {progress && (progressPage + 1) * PROGRESS_PAGE_SIZE < progress.total && <button type="button" onClick={() => setProgressPage(v => v + 1)} className="min-h-11 underline">รายชื่อถัดไป</button>}
                       </div>
                     )}
                   </>
