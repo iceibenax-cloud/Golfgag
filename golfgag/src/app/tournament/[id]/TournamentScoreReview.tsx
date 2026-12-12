@@ -9,9 +9,9 @@ type Card = {
   history_count: number; history: { amendment_id: number; hole: number; previous_strokes: number | null; new_strokes: number | null; reason: string; changed_at: string }[];
 };
 const dateFormat = new Intl.DateTimeFormat("th-TH", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Bangkok" });
-const scoreText = (n: number | null) => n === null ? "ยังไม่มีสกอร์" : String(n);
+const scoreText = (n: number | null) => n === null ? "ยังไม่มีสกอร์" : n === 0 ? "เก็บลูก" : String(n);
 
-export default function TournamentScoreReview({ id, onAmend }: { id: string; onAmend: () => void }) {
+export default function TournamentScoreReview({ id, stableford = false, onAmend }: { id: string; stableford?: boolean; onAmend: () => void }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<CardList | null>(null);
   const [card, setCard] = useState<Card | null>(null);
@@ -61,13 +61,13 @@ export default function TournamentScoreReview({ id, onAmend }: { id: string; onA
     setCard(null); setKey(k); setHistoryPage(0); setHole(1); setScore(""); setReason(""); setNotice("");
   }
 
-  async function amend(clear: boolean) {
+  async function amend(clear: boolean, pickup = false) {
     if (!card || card.published || stale || busy.current) return;
-    const value = clear ? null : Number(score);
+    const value = clear ? null : pickup ? 0 : Number(score);
     const why = reason.trim();
     const before = card.scores[hole - 1] ?? null;
     if (why.length < 3 || why.length > 200) { setError("ระบุเหตุผล 3–200 ตัวอักษร"); return; }
-    if (!clear && (!score || value === null || !Number.isInteger(value) || value < 1 || value > 30)) {
+    if (!clear && !pickup && (!score || value === null || !Number.isInteger(value) || value < 1 || value > 30)) {
       setError("กรอกสกอร์เป็นเลข 1 ถึง 30"); return;
     }
     if (before === value) { setError("คะแนนไม่เปลี่ยน"); return; }
@@ -137,7 +137,7 @@ export default function TournamentScoreReview({ id, onAmend }: { id: string; onA
                   <button type="button" key={i} disabled={saving} aria-label={"หลุม " + (i+1)} aria-pressed={hole===i+1}
                     onClick={() => { setHole(i+1); setScore(""); setReason(""); setNotice(""); }}
                     className={"min-h-11 rounded-lg border text-xs " + (hole===i+1 ? "border-green-800 bg-green-100 font-bold" : "border-green-200")}>
-                    {i+1}<span className="block text-sm">{card.scores[i] ?? "–"}</span>
+                    {i+1}<span className="block text-sm">{card.scores[i] === 0 ? "×" : card.scores[i] ?? "–"}</span>
                   </button>
                 ))}
               </div>
@@ -156,6 +156,8 @@ export default function TournamentScoreReview({ id, onAmend }: { id: string; onA
                   </label>
                   <div className="flex flex-wrap gap-2">
                     <button type="submit" disabled={stale || saving} className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">บันทึกการแก้สกอร์</button>
+                    {stableford && <button type="button" disabled={stale || saving} onClick={() => amend(false, true)}
+                      className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-semibold">แก้เป็นเก็บลูก</button>}
                     {card.scores[hole-1] != null && <button type="button" disabled={stale || saving} onClick={() => amend(true)}
                       className="min-h-11 px-2 text-sm font-semibold text-red-800 underline">ลบสกอร์หลุมนี้</button>}
                   </div>
