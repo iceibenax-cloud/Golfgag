@@ -16,6 +16,12 @@ export default function Home() {
       path: "/group",
     },
     {
+      icon: "🎁",
+      title: "Game & Lucky Draw",
+      desc: "สุ่มแบ่งทีมและจับรางวัล",
+      path: "/game-lucky-draw",
+    },
+    {
       icon: "🏆",
       title: "Ranking",
       desc: "ดูอันดับนักกอล์ฟ",
