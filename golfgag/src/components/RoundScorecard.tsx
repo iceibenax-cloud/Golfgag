@@ -35,10 +35,10 @@ export function RoundScorecard({
           <p className="break-words text-xs text-gray-600">{course} · <span className="whitespace-nowrap">{date}</span></p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onCopy} className="min-h-11 rounded-lg bg-green-700 px-3 text-xs font-bold text-white hover:bg-green-800">
+          <button data-golf-button="primary" type="button" onClick={onCopy} className="min-h-11 rounded-lg bg-green-700 px-3 text-xs font-bold text-white hover:bg-green-800">
             {copied ? "✓ ก๊อปแล้ว!" : "📋 ก๊อปสรุปส่งแชท"}
           </button>
-          <button type="button" onClick={onClose} className="min-h-11 rounded-lg bg-gray-100 px-3 text-xs font-semibold text-gray-700">ปิด ✕</button>
+          <button data-golf-button="secondary" type="button" onClick={onClose} className="min-h-11 rounded-lg bg-gray-100 px-3 text-xs font-semibold text-gray-700">ปิด ✕</button>
         </div>
       </div>
 

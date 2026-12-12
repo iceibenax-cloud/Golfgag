@@ -135,7 +135,7 @@ export default function TournamentMatchPlay({ id, refresh, onStatusChange }: {
   return <section id="tournament-match-play" tabIndex={-1} aria-label="Match Play" className="scroll-mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm">
     <div className="flex items-center justify-between gap-2">
       <h2 className="font-bold">Match Play · {team ? "ทีม" : "บุคคล"} (Gross)</h2>
-      <button type="button" className={button} disabled={disabled} onClick={() => void load()}>อัปเดตผลคู่แข่ง</button>
+      <button data-golf-button="secondary" type="button" className={button} disabled={disabled} onClick={() => void load()}>อัปเดตผลคู่แข่ง</button>
     </div>
     <p className="text-xs text-gray-600">นับหลุมชนะ เสมอ หรือแพ้ ไม่รวมสโตรกทั้งรอบ จำนวนตีรวมลูกที่คู่แข่งยกให้และโทษตามกติกา</p>
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
@@ -171,7 +171,7 @@ export default function TournamentMatchPlay({ id, refresh, onStatusChange }: {
         </select></label>
         </>}
         <label className="text-sm">หลุมเริ่ม<input className="block min-h-11 w-full rounded-lg border bg-white px-2" type="number" min={1} max={data.course_holes} step={1} required disabled={disabled} value={first} onChange={e => setFirst(e.target.value)} /></label>
-        <button className={button} type="submit" disabled={disabled || !formValid}>บันทึกคู่แข่ง</button>
+        <button data-golf-button="primary" className={button} type="submit" disabled={disabled || !formValid}>บันทึกคู่แข่ง</button>
       </form>}
       <p className="text-sm">ยังไม่มีคู่ {data.players.length} คน</p>
       {team && <label className="block text-sm font-semibold">กติกาทีมในแต่ละหลุม
@@ -180,7 +180,7 @@ export default function TournamentMatchPlay({ id, refresh, onStatusChange }: {
         </select>
       </label>}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draw} disabled={disabled} onChange={e=>setDraw(e.target.checked)} /> อนุญาตให้เสมอเมื่อครบหลุม (ถ้าไม่เลือก ให้เล่นต่อจนมีผู้ชนะ)</label>
-      <button type="button" className={button} disabled={disabled || !data.matches.length || !!data.players.length} onClick={()=>void change("start",{allow_draw:draw,...(team ? {team_rule:teamRule} : {})},"เริ่ม Match Play และล็อกคู่แข่งกับกติกาเสมอหรือไม่?")}>เริ่ม Match Play</button>
+      <button data-golf-button="primary" type="button" className={button} disabled={disabled || !data.matches.length || !!data.players.length} onClick={()=>void change("start",{allow_draw:draw,...(team ? {team_rule:teamRule} : {})},"เริ่ม Match Play และล็อกคู่แข่งกับกติกาเสมอหรือไม่?")}>เริ่ม Match Play</button>
     </div>}
     {!!data && !setup && !data.matches.length && <p className="text-sm">ยังไม่มีคู่แข่งขันที่เปิดให้คุณดู</p>}
     {data?.matches.map(m => {
@@ -191,7 +191,7 @@ export default function TournamentMatchPlay({ id, refresh, onStatusChange }: {
         {team && m.members_a && m.members_b && <p className="break-words text-xs text-gray-600">{m.a}: {m.members_a.join(", ")} · {m.b}: {m.members_b.join(", ")} (ชื่อแรกคือกัปตัน)</p>}
         {m.team_rule && <p className="text-xs text-gray-600">{teamRules[m.team_rule]}</p>}
         {running && team && m.side && !m.captain && <p className="text-sm">คุณดูผลของทีมได้ กัปตันเป็นคนบันทึกและยืนยันผล</p>}
-        {setup && <button type="button" className={button} disabled={disabled} onClick={()=>void change("remove",args,"ยกเลิกการจับคู่นี้หรือไม่?")}>ลบคู่นี้</button>}
+        {setup && <button data-golf-button="danger-soft" type="button" className={button} disabled={disabled} onClick={()=>void change("remove",args,"ยกเลิกการจับคู่นี้หรือไม่?")}>ลบคู่นี้</button>}
         {!!m.holes && <>
           <p className="text-xs text-gray-600">{m.allow_draw ? "เสมอได้เมื่อครบหลุม" : "ถ้าเสมอเมื่อครบหลุม ให้เล่นต่อจนมีผู้ชนะ"}</p>
           {!!m.outcomes.length && <details><summary className="cursor-pointer text-sm font-medium">ผลที่ยืนยันแล้ว {m.outcomes.length} หลุม</summary>
@@ -202,21 +202,21 @@ export default function TournamentMatchPlay({ id, refresh, onStatusChange }: {
           <p className="font-semibold">หลุม {holeAt(m,m.outcomes.length)} {m.holes && m.outcomes.length >= m.holes ? "(ต่อเวลา)" : ""}</p>
           {m.pending !== null ? <>
             <p className="text-sm">{m.pending ? name(m,m.pending) + " ชนะ" : "เสมอ"} {m.proposed_by===m.side ? "· รอคู่แข่งยืนยัน" : "· คู่แข่งขอยืนยัน"}</p>
-            {m.proposed_by!==m.side && <button type="button" className={button} disabled={disabled} onClick={()=>void change("accept",args)}>ยืนยันผลหลุม</button>}
-            <button type="button" className={button} disabled={disabled} onClick={()=>void change("reject",args)}>{m.proposed_by===m.side ? "ถอนผลที่เสนอ" : "ไม่ตรงกับผลจริง"}</button>
+            {m.proposed_by!==m.side && <button data-golf-button="primary" type="button" className={button} disabled={disabled} onClick={()=>void change("accept",args)}>ยืนยันผลหลุม</button>}
+            <button data-golf-button="secondary" type="button" className={button} disabled={disabled} onClick={()=>void change("reject",args)}>{m.proposed_by===m.side ? "ถอนผลที่เสนอ" : "ไม่ตรงกับผลจริง"}</button>
           </> : <div className="flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={disabled} onClick={()=>void change("propose",{...args,result:m.side!})}>{team ? "ทีมฉันชนะ" : "ฉันชนะ"}</button>
-            <button type="button" className={button} disabled={disabled} onClick={()=>void change("propose",{...args,result:-m.side!})}>คู่แข่งชนะ</button>
-            <button type="button" className={button} disabled={disabled} onClick={()=>void change("propose",{...args,result:0},"ยืนยันว่าทั้งคู่ตีเท่ากัน หรือเริ่มเล่นหลุมนี้แล้วและตกลงเสมอ?")}>เสมอหลุมนี้</button>
-            <button type="button" className={button} disabled={disabled} onClick={()=>void change("concede_hole",args,"ยกหลุมนี้ให้คู่แข่งหรือไม่? ย้อนกลับไม่ได้")}>ยกหลุมให้คู่แข่ง</button>
+            <button data-golf-button="secondary" type="button" className={button} disabled={disabled} onClick={()=>void change("propose",{...args,result:m.side!})}>{team ? "ทีมฉันชนะ" : "ฉันชนะ"}</button>
+            <button data-golf-button="secondary" type="button" className={button} disabled={disabled} onClick={()=>void change("propose",{...args,result:-m.side!})}>คู่แข่งชนะ</button>
+            <button data-golf-button="secondary" type="button" className={button} disabled={disabled} onClick={()=>void change("propose",{...args,result:0},"ยืนยันว่าทั้งคู่ตีเท่ากัน หรือเริ่มเล่นหลุมนี้แล้วและตกลงเสมอ?")}>เสมอหลุมนี้</button>
+            <button data-golf-button="danger-soft" type="button" className={button} disabled={disabled} onClick={()=>void change("concede_hole",args,"ยกหลุมนี้ให้คู่แข่งหรือไม่? ย้อนกลับไม่ได้")}>ยกหลุมให้คู่แข่ง</button>
           </div>}
-          <button type="button" className={button+" text-red-800"} disabled={disabled} onClick={()=>void change("concede_match",args,"ยอมแพ้ทั้งแมตช์และให้คู่แข่งชนะหรือไม่? ย้อนกลับไม่ได้")}>ยอมแพ้ทั้งแมตช์</button>
+          <button data-golf-button="danger-soft" type="button" className={button+" text-red-800"} disabled={disabled} onClick={()=>void change("concede_match",args,"ยอมแพ้ทั้งแมตช์และให้คู่แข่งชนะหรือไม่? ย้อนกลับไม่ได้")}>ยอมแพ้ทั้งแมตช์</button>
         </div>}
       </article>;
     })}
-    {running && data.owner && <button type="button" className={button} disabled={disabled || !data.matches.length || data.matches.some(m=>!m.finish)} onClick={()=>void change("publish",{},"ประกาศผลให้ผู้สมัครและปิดการแข่งขันหรือไม่?")}>ประกาศผล Match Play</button>}
+    {running && data.owner && <button data-golf-button="primary" type="button" className={button} disabled={disabled || !data.matches.length || data.matches.some(m=>!m.finish)} onClick={()=>void change("publish",{},"ประกาศผลให้ผู้สมัครและปิดการแข่งขันหรือไม่?")}>ประกาศผล Match Play</button>}
     {data?.status === "completed" && data.owner && <>
-      <button type="button" className={button} onClick={exportResults}>ดาวน์โหลดผล Match Play (CSV)</button>
+      <button data-golf-button="secondary" type="button" className={button} onClick={exportResults}>ดาวน์โหลดผล Match Play (CSV)</button>
       <TournamentShareResults title="ผลการแข่งขัน Match Play" rows={data.matches.map(m=>`${m.a} พบ ${m.b} · ${matchStatus(m)}`)} />
     </>}
   </section>;

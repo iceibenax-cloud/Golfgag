@@ -73,7 +73,7 @@ export default function Home() {
             </div>
             <span aria-hidden="true" className="shrink-0 text-5xl">🏆</span>
           </div>
-          <button
+          <button data-golf-button="primary"
             type="button"
             onClick={() => goToPage("/tournament")}
             className="mt-6 w-full rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white transition hover:bg-[#244b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048]"
@@ -87,7 +87,7 @@ export default function Home() {
 
           <div className="grid grid-cols-2 gap-4">
             {menus.map((menu) => (
-              <button
+              <button data-golf-button="card"
                 key={menu.title}
                 type="button"
                 onClick={() => goToPage(menu.path)}

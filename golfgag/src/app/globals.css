@@ -24,3 +24,146 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Shared action surfaces. Utilities still set page-specific widths, spacing,
+   icons and layout. These variants own color, shape and interaction states. */
+:root {
+  --golf-button-main: #28633f;
+  --golf-button-main-hover: #1f4e33;
+  --golf-button-soft: #edf5eb;
+  --golf-button-soft-hover: #dfeddd;
+  --golf-button-ink: #204d33;
+  --golf-button-line: #a8c8ac;
+  --golf-button-danger: #a01f28;
+  --golf-button-danger-hover: #831920;
+  --golf-button-focus: #256841;
+}
+
+[data-golf-button] {
+  --button-bg: var(--golf-button-soft);
+  --button-hover: var(--golf-button-soft-hover);
+  --button-ink: var(--golf-button-ink);
+  --button-line: var(--golf-button-line);
+  border-radius: 0.75rem;
+}
+
+[data-golf-button]:where(:not([data-golf-button="score-cell"], [data-golf-button="option"], [data-golf-button="card"], [data-golf-button="card-content"], [data-golf-button="compact-choice"], [data-golf-button="icon"], [data-golf-button="icon-danger"], [data-golf-button="keypad"], [data-golf-button="text"], [data-golf-button="text-danger"])) {
+  min-block-size: 2.75rem;
+}
+
+[data-golf-button]:where(:not([data-golf-button="score-cell"], [data-golf-button="card"], [data-golf-button="card-content"], [data-golf-button="keypad"])) {
+  background-color: var(--button-bg);
+  border: 1px solid var(--button-line);
+  color: var(--button-ink);
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+a[data-golf-button]:where(:not([data-golf-button="card"])) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-golf-button="primary"],
+[data-golf-button="compact-choice"][aria-pressed="true"] {
+  --button-bg: var(--golf-button-main);
+  --button-hover: var(--golf-button-main-hover);
+  --button-ink: #fff;
+  --button-line: var(--golf-button-main);
+}
+
+[data-golf-button="danger"] {
+  --button-bg: var(--golf-button-danger);
+  --button-hover: var(--golf-button-danger-hover);
+  --button-ink: #fff;
+  --button-line: var(--golf-button-danger);
+}
+
+[data-golf-button="danger-soft"],
+[data-golf-button="icon-danger"] {
+  --button-bg: #fff2f2;
+  --button-hover: #fbe1e2;
+  --button-ink: #8d1d25;
+  --button-line: #e8b3b6;
+}
+
+[data-golf-button="secondary"] {
+  --button-bg: var(--golf-button-soft);
+}
+
+[data-golf-button="choice"] {
+  --button-bg: #fff;
+  --button-hover: var(--golf-button-soft-hover);
+}
+
+[data-golf-button="choice"]:is([aria-pressed="true"],[aria-expanded="true"]) {
+  --button-bg: #dfeddd;
+  --button-hover: #d1e7d3;
+  --button-line: var(--golf-button-main);
+  box-shadow: inset 0 0 0 1px var(--golf-button-main);
+}
+
+[data-golf-button="inverse"] {
+  --button-bg: transparent;
+  --button-hover: #143f2b;
+  --button-ink: #fff;
+  --button-line: #b6d3b8;
+}
+
+[data-golf-button="icon"],
+[data-golf-button="icon-danger"],
+[data-golf-button="compact-choice"] {
+  border-radius: 0.55rem;
+}
+
+[data-golf-button="icon"],
+[data-golf-button="icon-danger"] {
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+}
+
+[data-golf-button="option"],
+[data-golf-button="text"],
+[data-golf-button="text-danger"] {
+  --button-bg: transparent;
+  --button-line: transparent;
+}
+
+[data-golf-button="option"] {
+  border-bottom-color: #edf5eb;
+  border-radius: 0.35rem;
+}
+
+[data-golf-button="text"],
+[data-golf-button="text-danger"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+[data-golf-button="text-danger"] {
+  --button-ink: #8d1d25;
+  --button-hover: #fff2f2;
+}
+
+[data-golf-button="score-cell"] { border-radius: 0.35rem; }
+[data-golf-button="card"] { border-radius: 1rem; }
+
+[data-golf-button]:where(:not([data-golf-button="score-cell"], [data-golf-button="card"], [data-golf-button="card-content"], [data-golf-button="keypad"])):hover:not(:disabled) {
+  background-color: var(--button-hover);
+}
+
+[data-golf-button]:focus-visible {
+  outline: 2px solid var(--golf-button-focus);
+  outline-offset: 2px;
+}
+
+[data-golf-button]:disabled {
+  cursor: not-allowed;
+  opacity: 0.53;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-golf-button] { transition: none; }
+}

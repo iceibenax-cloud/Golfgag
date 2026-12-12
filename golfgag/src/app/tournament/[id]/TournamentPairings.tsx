@@ -218,7 +218,7 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
 
   return (
     <div className="space-y-3 border-t border-green-100 pt-4">
-      <button type="button" disabled={saving}
+      <button data-golf-button="secondary" type="button" disabled={saving}
         onClick={() => {
           if (open && (changed || editStart) && !window.confirm("ปิดและทิ้งการจัดก๊วนที่ยังไม่ได้บันทึก?")) return;
           setNotice("");
@@ -240,7 +240,7 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
               {players.length > 0 && (
                 <>
                   <p className="text-sm">เช็กอิน {players.length} คน · {flights.length} ก๊วน · ยังไม่จัด {players.filter(p => p.flight_number === null).length} คน</p>
-                  {canEdit && !editStart && <button type="button" onClick={autoGroup} className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold">แบ่งก๊วนอัตโนมัติ (ไม่เกิน 4 คน)</button>}
+                  {canEdit && !editStart && <button data-golf-button="secondary" type="button" onClick={autoGroup} className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold">แบ่งก๊วนอัตโนมัติ (ไม่เกิน 4 คน)</button>}
                   {[...flights, null].map(flight => {
                     const members = players.filter(p => p.flight_number === flight);
                     if (!members.length) return null;
@@ -266,12 +266,12 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
                                   </label>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                  <button type="submit" disabled={!canEdit || changed} className="min-h-11 rounded-xl bg-green-800 px-3 font-bold text-white disabled:opacity-50">บันทึกเวลาและหลุม</button>
-                                  <button type="button" disabled={saving} onClick={() => { setEditStart(null); setError(""); }} className="min-h-11 rounded-xl border border-green-200 px-3 font-semibold">ยกเลิก</button>
+                                  <button data-golf-button="primary" type="submit" disabled={!canEdit || changed} className="min-h-11 rounded-xl bg-green-800 px-3 font-bold text-white disabled:opacity-50">บันทึกเวลาและหลุม</button>
+                                  <button data-golf-button="secondary" type="button" disabled={saving} onClick={() => { setEditStart(null); setError(""); }} className="min-h-11 rounded-xl border border-green-200 px-3 font-semibold">ยกเลิก</button>
                                 </div>
                               </form>
                             ) : canEdit && !changed && !editStart && (
-                              <button type="button" className="min-h-11 px-1 font-semibold underline"
+                              <button data-golf-button="text" type="button" className="min-h-11 px-1 font-semibold underline"
                                 aria-label={"ตั้งเวลาและหลุมของก๊วน " + flight}
                                 onClick={() => {
                                   setError("");
@@ -303,9 +303,9 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
                 </>
               )}
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={saving} onClick={reload}
+                <button data-golf-button="secondary" type="button" disabled={saving} onClick={reload}
                   className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold disabled:opacity-60">โหลดก๊วนใหม่</button>
-                {saved?.can_edit && <button type="button" disabled={!canEdit || !changed || editStart !== null} onClick={save}
+                {saved?.can_edit && <button data-golf-button="primary" type="button" disabled={!canEdit || !changed || editStart !== null} onClick={save}
                   className="min-h-11 rounded-xl bg-green-800 px-4 text-sm font-bold text-white disabled:opacity-50">
                   {saving ? "กำลังบันทึก..." : "บันทึกก๊วน"}
                 </button>}
@@ -315,11 +315,11 @@ export default function TournamentPairings({ id, refresh }: { id: string; refres
                   <p className="text-sm font-bold">{isPublished ? "ประกาศก๊วนแล้ว" : "ยังไม่ประกาศก๊วน"}</p>
                   <p className="text-xs text-gray-700">ผู้เล่นเห็นเฉพาะก๊วนของตัวเองและชื่อเล่นเพื่อนร่วมก๊วน ไม่มีการส่งข้อความอัตโนมัติ ถ้าแก้รายชื่อเช็กอิน ก๊วน เวลาออกรอบ หรือหลุมเริ่ม ประกาศเดิมจะถูกซ่อน</p>
                   {isPublished ? (
-                    <button type="button" disabled={saving} onClick={() => setPublication(false)}
+                    <button data-golf-button="secondary" type="button" disabled={saving} onClick={() => setPublication(false)}
                       className="min-h-11 rounded-xl border border-green-200 bg-white px-3 text-sm font-bold disabled:opacity-50">ซ่อนประกาศก๊วน</button>
                   ) : saved.can_edit && (
                     <>
-                      <button type="button" disabled={!canPublish} onClick={() => setPublication(true)}
+                      <button data-golf-button="primary" type="button" disabled={!canPublish} onClick={() => setPublication(true)}
                         className="min-h-11 rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">ประกาศก๊วน</button>
                       {!saving && !canPublish && <p className="text-xs text-gray-700">{editStart ? "บันทึกเวลาและหลุมให้เสร็จก่อนประกาศ" : "จัดก๊วนให้คนที่เช็กอินครบแล้วกดบันทึกก่อนประกาศ"}</p>}
                     </>

@@ -142,7 +142,7 @@ export default function TournamentTeamScoring({ id, refresh, onStatusChange }: {
   return <section id="tournament-team-scoring" tabIndex={-1} className="scroll-mt-4 space-y-4 rounded-3xl bg-white p-5 shadow-sm">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-bold">ทีมแข่งขันและสกอร์ทีม</h2>
-      <button className={btn} type="button" disabled={busy} onClick={()=>{openTeam(null);setScoreDraft(null);setRevision(x=>x+1);}}>อัปเดตทีมและสกอร์</button>
+      <button data-golf-button="secondary" className={btn} type="button" disabled={busy} onClick={()=>{openTeam(null);setScoreDraft(null);setRevision(x=>x+1);}}>อัปเดตทีมและสกอร์</button>
     </header>
     {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
     {!ready&&<p role="status">กำลังโหลดทีมแข่งขัน...</p>}
@@ -166,18 +166,18 @@ export default function TournamentTeamScoring({ id, refresh, onStatusChange }: {
           {manualNet&&Array.from({length:fourball?2:1},(_,i)=><label className="block" key={i}>{fourball?"แต้มต่อผู้เล่น "+(i+1):"แต้มต่อทีม"}
             <input className={inputClass} type="number" required min={-54} max={108} value={handicaps[i]??""} onChange={e=>fields(e,i,setHandicaps)}/>
           </label>)}
-          <button className={btn} disabled={busy}>บันทึกทีม</button>
-          {team&&<button className={btn} type="button" onClick={()=>openTeam(null)}>ยกเลิกแก้ทีม</button>}
+          <button data-golf-button="primary" className={btn} disabled={busy}>บันทึกทีม</button>
+          {team&&<button data-golf-button="secondary" className={btn} type="button" onClick={()=>openTeam(null)}>ยกเลิกแก้ทีม</button>}
         </form>
         <ul className="space-y-2">{data.teams?.map(t=><li key={t.id} className="rounded-xl border p-2">
           <strong>{t.name}</strong><p className="text-sm">{t.names.join(" · ")}</p>
-          <button type="button" className={btn} onClick={()=>openTeam(t)} disabled={busy}>แก้ทีม {t.name}</button>
-          <button type="button" className={btn} disabled={busy} onClick={()=>{if(window.confirm("ลบทีมนี้ก่อนเริ่มรอบ?")) void act("drop_team",{id:t.id,revision:t.revision}).then(ok=>{if(ok&&team?.id===t.id)openTeam(null);});}}>ลบทีม {t.name}</button>
+          <button data-golf-button="secondary" type="button" className={btn} onClick={()=>openTeam(t)} disabled={busy}>แก้ทีม {t.name}</button>
+          <button data-golf-button="danger-soft" type="button" className={btn} disabled={busy} onClick={()=>{if(window.confirm("ลบทีมนี้ก่อนเริ่มรอบ?")) void act("drop_team",{id:t.id,revision:t.revision}).then(ok=>{if(ok&&team?.id===t.id)openTeam(null);});}}>ลบทีม {t.name}</button>
         </li>)}</ul>
         {fourball&&net&&<label className="block">Stroke Index ตามลำดับหลุม (คั่นด้วยจุลภาค เช่น 7,3,5,…)
           <input className={inputClass} value={indexes} onChange={e=>setIndexes(e.target.value)}/>
         </label>}
-        <button className={btn} type="button" disabled={busy||!data.teams?.length} onClick={()=>{
+        <button data-golf-button="primary" className={btn} type="button" disabled={busy||!data.teams?.length} onClick={()=>{
           const slots=indexes.split(",").map(x=>x.trim());if(fourball&&net&&slots.some(x=>!/^\d+$/.test(x))){setError(errors.INVALID_INDEXES);return;}
           if(window.confirm("เริ่มการแข่งขันและล็อกทีมกับแต้มต่อ?"))void act("start",{stroke_indexes:slots.map(Number)});
         }}>เริ่มการแข่งขันทีม</button>
@@ -193,20 +193,20 @@ export default function TournamentTeamScoring({ id, refresh, onStatusChange }: {
         {canScore ? <form onSubmit={saveHole} className="space-y-2">
           {(personal?card.names:["สกอร์ทีม"]).map((label,i)=><label key={i} className="block">{label}
             <input className={inputClass} type="number" inputMode="numeric" min={1} max={30} required={!fourball&&scores[i]!=="pickup"} value={scores[i]==="pickup"?"":scores[i]??""} onChange={e=>fields(e,i,setScores)}/>
-            {stableford&&<button className={btn} type="button" aria-pressed={scores[i]==="pickup"} onClick={()=>{
+            {stableford&&<button data-golf-button="choice" className={btn} type="button" aria-pressed={scores[i]==="pickup"} onClick={()=>{
               setScores(old=>{const next=[...old];next[i]=old[i]==="pickup"?"":"pickup";return next;});
             }}>{scores[i]==="pickup"?"เก็บลูกแล้ว · 0 แต้ม":"เก็บลูก (0 แต้ม)"}</button>}
           </label>)}
           {closed&&<label className="block">เหตุผลที่แก้<input className={inputClass} required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
-          <button className={btn} disabled={busy}>{closed?"บันทึกการแก้สกอร์ทีม":"บันทึกสกอร์ทีม"}</button>
+          <button data-golf-button="primary" className={btn} disabled={busy}>{closed?"บันทึกการแก้สกอร์ทีม":"บันทึกสกอร์ทีม"}</button>
         </form> : <p className="text-sm">สกอร์หลุมนี้: {Array.isArray(existing)?existing.map(x=>x==="pickup"?"เก็บลูก (0 แต้ม)":x??"–").join(" / "):"ยังไม่บันทึก"}</p>}
-        {playing&&card.captain&&<button type="button" className={btn}
+        {playing&&card.captain&&<button data-golf-button={card.submitted ? "secondary" : "primary"} type="button" className={btn}
           disabled={busy||!card.submitted&&Object.keys(card.holes).length!==data.pars.length}
           onClick={()=>void act(card.submitted?"reopen":"submit",{id:card.id,revision:card.revision})}>
           {card.submitted?"ยกเลิกส่งเพื่อแก้ทีม":"ยืนยันส่งสกอร์ทีม"}
         </button>}
       </>}
-      {data.owner&&playing&&<button type="button" className={btn} disabled={busy}
+      {data.owner&&playing&&<button data-golf-button="danger-soft" type="button" className={btn} disabled={busy}
         onClick={()=>confirmAction("close","ปิดรอบทีมทันที? ทีมที่ยังไม่ยืนยันส่งจะไม่ถูกจัดอันดับ")}>ปิดการจดสกอร์ทีม</button>}
       {data.owner&&closed&&!data.published&&<label className="block">ตรวจสกอร์ก่อนประกาศ
         <select className={inputClass} value={review} onChange={e=>{setReview(e.target.value);setHole(1);setReason("");setScoreDraft(null);}}>
@@ -221,10 +221,10 @@ export default function TournamentTeamScoring({ id, refresh, onStatusChange }: {
       </>}
       {!data.owner&&closed&&!data.published&&<p className="text-sm">ยังไม่ได้ประกาศผลการแข่งขันทีม</p>}
       {data.owner&&closed&&<>
-        <button className={btn} type="button" disabled={busy} onClick={()=>confirmAction(data.published?"hide":"publish",data.published?"ซ่อนผลการแข่งขันทีม?":"ประกาศผลให้ผู้เข้าร่วมทุกคน?")}>
+        <button data-golf-button="secondary" className={btn} type="button" disabled={busy} onClick={()=>confirmAction(data.published?"hide":"publish",data.published?"ซ่อนผลการแข่งขันทีม?":"ประกาศผลให้ผู้เข้าร่วมทุกคน?")}>
           {data.published?"ซ่อนผลทีม":"ประกาศผลทีม"}
         </button>
-        <button className={btn} type="button" disabled={busy || !data.results?.length} onClick={download}>ดาวน์โหลด CSV ทีม</button>
+        <button data-golf-button="secondary" className={btn} type="button" disabled={busy || !data.results?.length} onClick={download}>ดาวน์โหลด CSV ทีม</button>
         {data.published&&data.results&&<TournamentShareResults title="ผลการแข่งขันทีม"
           rows={data.results.filter(r=>r.place!==null).map(r=>`${r.place}. ${r.name} · ${stableford?`${r.points} แต้ม`:`Gross ${r.gross}${net?` · Net ${r.net}`:""}`}`)} />}
       </>}

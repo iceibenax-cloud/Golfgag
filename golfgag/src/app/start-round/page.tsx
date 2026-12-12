@@ -368,7 +368,7 @@ export default function StartRoundPage() {
   return (
     <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-xl space-y-5">
-        <button
+        <button data-golf-button="secondary"
           type="button"
           onClick={() => router.push("/")}
           className="inline-flex items-center gap-2 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048] transition hover:bg-[#d5e6d2]"
@@ -402,7 +402,7 @@ export default function StartRoundPage() {
                   </div>
 
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <button
+                    <button data-golf-button="primary"
                       type="button"
                       onClick={() => router.push(`/start-round/${r.id}`)}
                       className="rounded-xl bg-[#2f7048] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#245b39]"
@@ -410,7 +410,7 @@ export default function StartRoundPage() {
                       เปิดการ์ด →
                     </button>
 
-                    <button
+                    <button data-golf-button="danger-soft"
                       type="button"
                       onClick={() => deleteCasualRound(r)}
                       disabled={deletingRoundId === r.id}
@@ -469,7 +469,7 @@ export default function StartRoundPage() {
               <div className="mb-1.5 flex items-center justify-between">
                 <label className="text-sm font-semibold">สนามกอล์ฟ *</label>
                 {selectedGolfCourse ? (
-                  <button
+                  <button data-golf-button="text"
                     type="button"
                     onClick={resetCourseSelection}
                     className="text-xs font-semibold text-[#2f7048] hover:underline"
@@ -508,7 +508,7 @@ export default function StartRoundPage() {
                       </div>
                     ) : (
                       courseResults.map((course) => (
-                        <button
+                        <button data-golf-button="option"
                           key={course.id}
                           type="button"
                           onClick={() => selectGolfCourse(course)}
@@ -593,7 +593,7 @@ export default function StartRoundPage() {
                             </span>
 
                             <div className="flex items-center gap-1">
-                              <button
+                              <button data-golf-button="icon"
                                 type="button"
                                 onClick={() => moveLayout(idx, -1)}
                                 disabled={idx === 0}
@@ -601,7 +601,7 @@ export default function StartRoundPage() {
                               >
                                 ↑
                               </button>
-                              <button
+                              <button data-golf-button="icon"
                                 type="button"
                                 onClick={() => moveLayout(idx, 1)}
                                 disabled={idx === selectedLayouts.length - 1}
@@ -609,7 +609,7 @@ export default function StartRoundPage() {
                               >
                                 ↓
                               </button>
-                              <button
+                              <button data-golf-button="icon-danger"
                                 type="button"
                                 onClick={() => removeLayout(idx)}
                                 className="rounded bg-red-50 px-2 py-1 text-xs font-bold text-red-600"
@@ -657,7 +657,7 @@ export default function StartRoundPage() {
                   }}
                   className="flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#2f7048]"
                 />
-                <button
+                <button data-golf-button="primary"
                   type="button"
                   onClick={addGuest}
                   className="rounded-xl bg-[#2f7048] px-4 py-2 text-sm font-bold text-white"
@@ -674,7 +674,7 @@ export default function StartRoundPage() {
                       className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-semibold text-gray-700"
                     >
                       {g}
-                      <button
+                      <button data-golf-button="icon-danger"
                         type="button"
                         onClick={() => removeGuest(idx)}
                         className="text-red-500 hover:text-red-700"
@@ -687,7 +687,7 @@ export default function StartRoundPage() {
               )}
             </div>
 
-            <button
+            <button data-golf-button="primary"
               type="submit"
               disabled={creating}
               className="w-full rounded-xl bg-[#2f7048] py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#245b39] disabled:opacity-50"

@@ -736,7 +736,7 @@ setMembers(
     return (
       <main className="min-h-screen bg-[#f5f7ef] p-8 text-center text-red-600">
         {message || "ไม่พบข้อมูลกลุ่ม"}
-        <button
+        <button data-golf-button="secondary"
           onClick={() => (window.location.href = "/")}
           className="mx-auto mt-6 inline-flex items-center gap-2 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048]"
         >
@@ -749,7 +749,7 @@ setMembers(
   return (
     <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-2xl space-y-5">
-        <button
+        <button data-golf-button="secondary"
           onClick={() => (window.location.href = "/")}
           className="inline-flex items-center gap-2 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048] transition hover:bg-[#d5e6d2]"
         >
@@ -777,7 +777,7 @@ setMembers(
         </section>
 
         {isOwner && (
-          <button
+          <button data-golf-button="primary"
             type="button"
             onClick={() => {
               setShowInvite(true);
@@ -801,7 +801,7 @@ setMembers(
               </p>
             </div>
 
-            <button
+            <button data-golf-button="primary"
               type="button"
               onClick={openCreateRound}
               className="shrink-0 rounded-xl bg-[#2f7048] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#245b39]"
@@ -838,7 +838,7 @@ setMembers(
                           📅 {formatDate(round.play_date)}
                         </p>
 
-                        <button
+                        <button data-golf-button="primary"
                           type="button"
                           onClick={() => {
                             window.location.href = `/group/${groupId}/round/${round.id}`;
@@ -860,7 +860,7 @@ setMembers(
                         </span>
 
                         {isOwner && (
-                          <button
+                          <button data-golf-button="danger-soft"
                             type="button"
                             onClick={() => deleteRound(round)}
                             disabled={deletingRoundId === round.id}
@@ -952,7 +952,7 @@ setMembers(
                     </span>
 
                     {isOwner && member.role !== "owner" && (
-                      <button
+                      <button data-golf-button="danger-soft"
                         type="button"
                         onClick={() => deleteMember(member)}
                         disabled={deletingId === member.id}
@@ -993,7 +993,7 @@ setMembers(
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-3">
-                <button
+                <button data-golf-button="choice" aria-pressed={roundType === "solo"}
                   type="button"
                   onClick={() => changeRoundType("solo")}
                   className={`rounded-2xl border-2 p-4 text-center transition ${
@@ -1009,7 +1009,7 @@ setMembers(
                   </span>
                 </button>
 
-                <button
+                <button data-golf-button="choice" aria-pressed={roundType === "group"}
                   type="button"
                   onClick={() => changeRoundType("group")}
                   className={`rounded-2xl border-2 p-4 text-center transition ${
@@ -1048,14 +1048,14 @@ setMembers(
                   </div>
 
                   <div className="mb-3 flex gap-2">
-                    <button
+                    <button data-golf-button="secondary"
                       type="button"
                       onClick={selectAllPlayers}
                       className="flex-1 rounded-lg bg-[#eaf2e7] py-2 text-xs font-semibold text-[#2f7048]"
                     >
                       เลือกทั้งหมด
                     </button>
-                    <button
+                    <button data-golf-button="secondary"
                       type="button"
                       onClick={clearPlayers}
                       className="flex-1 rounded-lg bg-gray-100 py-2 text-xs font-semibold text-gray-600"
@@ -1139,7 +1139,7 @@ setMembers(
                   <div className="mb-1 flex items-center justify-between">
                     <label className="text-sm font-bold">สนามกอล์ฟ</label>
                     {selectedGolfCourse ? (
-                      <button
+                      <button data-golf-button="text"
                         type="button"
                         onClick={resetCourseSelection}
                         className="text-xs font-semibold text-[#2f7048] hover:underline"
@@ -1147,7 +1147,7 @@ setMembers(
                         เปลี่ยนสนาม
                       </button>
                     ) : (
-                      <button
+                      <button data-golf-button="text"
                         type="button"
                         onClick={openAddCourse}
                         className="text-xs font-semibold text-[#2f7048] hover:underline"
@@ -1179,7 +1179,7 @@ setMembers(
                       {courseResults.length === 0 ? (
                         <div className="p-3 text-center text-xs text-gray-500">
                           ไม่พบสนามที่ค้นหา{" "}
-                          <button
+                          <button data-golf-button="text"
                             type="button"
                             onClick={openAddCourse}
                             className="font-bold text-[#2f7048] underline"
@@ -1189,7 +1189,7 @@ setMembers(
                         </div>
                       ) : (
                         courseResults.map((course) => (
-                          <button
+                          <button data-golf-button="option"
                             key={course.id}
                             type="button"
                             onClick={() => selectGolfCourse(course)}
@@ -1242,7 +1242,7 @@ setMembers(
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {courseLayouts.map((layout) => (
-                          <button
+                          <button data-golf-button="secondary"
                             key={layout.id}
                             type="button"
                             onClick={() => addLayout(layout.id)}
@@ -1266,7 +1266,7 @@ setMembers(
                               หลุม)
                             </span>
                             <div className="flex items-center gap-1">
-                              <button
+                              <button data-golf-button="icon"
                                 type="button"
                                 disabled={idx === 0}
                                 onClick={() => moveLayout(idx, -1)}
@@ -1274,7 +1274,7 @@ setMembers(
                               >
                                 ↑
                               </button>
-                              <button
+                              <button data-golf-button="icon"
                                 type="button"
                                 disabled={idx === selectedLayouts.length - 1}
                                 onClick={() => moveLayout(idx, 1)}
@@ -1282,7 +1282,7 @@ setMembers(
                               >
                                 ↓
                               </button>
-                              <button
+                              <button data-golf-button="icon-danger"
                                 type="button"
                                 onClick={() => removeLayout(idx)}
                                 className="rounded px-1.5 py-0.5 text-red-600 hover:bg-red-50"
@@ -1299,7 +1299,7 @@ setMembers(
               </div>
 
               <div className="mt-6 flex gap-3">
-                <button
+                <button data-golf-button="secondary"
                   type="button"
                   disabled={creatingRound}
                   onClick={() => setShowCreateRound(false)}
@@ -1307,7 +1307,7 @@ setMembers(
                 >
                   ยกเลิก
                 </button>
-                <button
+                <button data-golf-button="primary"
                   type="button"
                   disabled={creatingRound}
                   onClick={createRound}
@@ -1378,7 +1378,7 @@ setMembers(
               </div>
 
               <div className="mt-5 flex gap-2">
-                <button
+                <button data-golf-button="secondary"
                   type="button"
                   disabled={addingCourse}
                   onClick={() => setShowAddCourse(false)}
@@ -1386,7 +1386,7 @@ setMembers(
                 >
                   ยกเลิก
                 </button>
-                <button
+                <button data-golf-button="primary"
                   type="button"
                   disabled={addingCourse}
                   onClick={addNewCourse}
@@ -1415,7 +1415,7 @@ setMembers(
                 </p>
               </div>
 
-              <button
+              <button data-golf-button="primary"
                 type="button"
                 onClick={copyInviteCode}
                 className="mt-4 w-full rounded-xl bg-[#2f7048] py-3 text-sm font-bold text-white"
@@ -1423,7 +1423,7 @@ setMembers(
                 {copied ? "✓ คัดลอกแล้ว" : "📋 คัดลอกรหัสเชิญ"}
               </button>
 
-              <button
+              <button data-golf-button="secondary"
                 type="button"
                 onClick={() => setShowInvite(false)}
                 className="mt-2 w-full rounded-xl bg-gray-100 py-2.5 text-sm font-semibold text-gray-700"

@@ -34,7 +34,7 @@ export default function DeleteMistakenTournament({ id, title }: { id: string; ti
   return <section className="space-y-2 rounded-3xl bg-white p-5 shadow-sm">
     <h2 className="font-bold">จัดการรายการนี้</h2>
     <p className="text-sm text-gray-700">สร้างผิดหรือซ้ำ? ลบได้ถ้ายังไม่มีผู้สมัครและยังไม่ได้เริ่มจัดการแข่งขัน</p>
-    <button type="button" onClick={open} className="min-h-11 rounded-xl border border-red-200 px-3 text-sm font-bold text-red-800 hover:bg-red-50">ลบรายการแข่ง</button>
+    <button data-golf-button="danger-soft" type="button" onClick={open} className="min-h-11 rounded-xl border border-red-200 px-3 text-sm font-bold text-red-800 hover:bg-red-50">ลบรายการแข่ง</button>
     <dialog ref={dialog} aria-labelledby="delete-mistake-title" className="m-auto w-[min(90vw,25rem)] rounded-2xl p-5 shadow-xl backdrop:bg-black/50"
       onCancel={e=>{if(lock.current)e.preventDefault();else{setPin("");setError("");}}}>
       <form className="space-y-3" onSubmit={e=>{e.preventDefault();void confirm();}}>
@@ -48,9 +48,9 @@ export default function DeleteMistakenTournament({ id, title }: { id: string; ti
         </label>
         {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={deleting} onClick={()=>{dialog.current?.close();setPin("");setError("");}}
+          <button data-golf-button="secondary" type="button" disabled={deleting} onClick={()=>{dialog.current?.close();setPin("");setError("");}}
             className="min-h-11 rounded-xl border border-gray-200 text-sm font-bold disabled:opacity-50">ยกเลิก</button>
-          <button type="submit" disabled={deleting||pin.length!==4}
+          <button data-golf-button="danger" type="submit" disabled={deleting||pin.length!==4}
             className="min-h-11 rounded-xl bg-red-800 px-2 text-sm font-bold text-white disabled:opacity-50">{deleting?"กำลังลบ…":"ยืนยันลบรายการ"}</button>
         </div>
       </form>

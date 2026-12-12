@@ -428,7 +428,7 @@ export default function TournamentDetail({ id }: { id: string }) {
   return (
     <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-2xl space-y-4">
-        <Link href="/tournament" className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-bold shadow-sm">
+        <Link data-golf-button="secondary" href="/tournament" className="inline-flex rounded-xl bg-white px-4 py-2 text-sm font-bold shadow-sm">
           ← ทัวร์นาเมนต์
         </Link>
 
@@ -443,7 +443,7 @@ export default function TournamentDetail({ id }: { id: string }) {
             {signInHref ? (
               <a className="mt-3 inline-block font-semibold underline" href={signInHref}>เข้าสู่ระบบ</a>
             ) : (
-              <button type="button" onClick={reload} className="mt-3 font-semibold underline">โหลดใหม่</button>
+              <button data-golf-button="text" type="button" onClick={reload} className="mt-3 font-semibold underline">โหลดใหม่</button>
             )}
           </section>
         ) : (
@@ -462,7 +462,7 @@ export default function TournamentDetail({ id }: { id: string }) {
               )}
               {otherPanel && (
                 <nav aria-label="ทางลัดผลการแข่งขัน">
-                  <button type="button" onClick={() => jumpToPanel(otherPanel.id)}
+                  <button data-golf-button="secondary" type="button" onClick={() => jumpToPanel(otherPanel.id)}
                     className="min-h-11 rounded-xl bg-white px-3 text-sm font-bold text-green-950 focus-visible:ring-2 focus-visible:ring-sky-300">
                     {otherPanel.label}
                   </button>
@@ -470,12 +470,12 @@ export default function TournamentDetail({ id }: { id: string }) {
               )}
               {showScorePanel && (
                 <nav aria-label="ทางลัดรายการแข่งขัน" className="flex flex-wrap gap-2 pt-1">
-                  <button type="button" onClick={() => jumpToPanel("tournament-score-entry")}
+                  <button data-golf-button="secondary" type="button" onClick={() => jumpToPanel("tournament-score-entry")}
                     className="min-h-11 flex-1 rounded-xl bg-white px-3 text-sm font-bold text-green-950 focus-visible:ring-2 focus-visible:ring-sky-300">
                     {tournament.status === "in_progress" ? "จดสกอร์" : "สกอร์การแข่งขัน"}
                   </button>
                   {showRankPanel && (
-                    <button type="button" onClick={() => jumpToPanel("tournament-gross-ranking")}
+                    <button data-golf-button="inverse" type="button" onClick={() => jumpToPanel("tournament-gross-ranking")}
                       className="min-h-11 flex-1 rounded-xl border border-green-200 px-3 text-sm font-bold text-white focus-visible:ring-2 focus-visible:ring-sky-300">
                       ดูอันดับ
                     </button>
@@ -516,14 +516,14 @@ export default function TournamentDetail({ id }: { id: string }) {
                   <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
                     <p className="text-sm font-semibold">{tournament.visibility === "public" ? "รายการนี้จะแสดงในหน้าการแข่งขันสาธารณะ" : "รายการนี้จะไม่แสดงในหน้าการแข่งขันสาธารณะ"}</p>
                     <div className="grid grid-cols-2 gap-2">
-                      <button type="button" disabled={opening} onClick={() => setConfirm(false)} className="rounded-xl border border-green-200 bg-white p-3 text-sm font-bold">ยกเลิก</button>
-                      <button type="button" disabled={opening} onClick={openRegistration} className="rounded-xl bg-green-800 p-3 text-sm font-bold text-white disabled:opacity-60">{opening ? "กำลังเปิด..." : "ยืนยันเปิดรับสมัคร"}</button>
+                      <button data-golf-button="secondary" type="button" disabled={opening} onClick={() => setConfirm(false)} className="rounded-xl border border-green-200 bg-white p-3 text-sm font-bold">ยกเลิก</button>
+                      <button data-golf-button="primary" type="button" disabled={opening} onClick={openRegistration} className="rounded-xl bg-green-800 p-3 text-sm font-bold text-white disabled:opacity-60">{opening ? "กำลังเปิด..." : "ยืนยันเปิดรับสมัคร"}</button>
                     </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
-                    <Link href={`/tournament/edit/${id}`} className="rounded-xl border border-green-200 p-3 text-center text-sm font-bold">แก้ไขฉบับร่าง</Link>
-                    <button type="button" disabled={!registrationInstalled || !course || !layouts.length || Boolean(scheduleExpired)} onClick={() => { setOpenError(""); setConfirm(true); }} className="rounded-xl bg-green-800 p-3 text-sm font-bold text-white disabled:opacity-50">เปิดรับสมัคร</button>
+                    <Link data-golf-button="secondary" href={`/tournament/edit/${id}`} className="rounded-xl border border-green-200 p-3 text-center text-sm font-bold">แก้ไขฉบับร่าง</Link>
+                    <button data-golf-button="primary" type="button" disabled={!registrationInstalled || !course || !layouts.length || Boolean(scheduleExpired)} onClick={() => { setOpenError(""); setConfirm(true); }} className="rounded-xl bg-green-800 p-3 text-sm font-bold text-white disabled:opacity-50">เปิดรับสมัคร</button>
                   </div>
                 )}
               </section>
@@ -544,16 +544,16 @@ export default function TournamentDetail({ id }: { id: string }) {
                       <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50 p-3">
                         <p className="text-sm font-semibold">ที่ว่างจะเปิดให้คนอื่นสมัครทันที หากเปลี่ยนใจ จะสมัครใหม่ได้เมื่อยังเปิดรับและมีที่ว่าง</p>
                         <div className="grid grid-cols-2 gap-2">
-                          <button type="button" disabled={withdrawing} onClick={() => { setConfirmWithdraw(false); setWithdrawError(""); }}
+                          <button data-golf-button="secondary" type="button" disabled={withdrawing} onClick={() => { setConfirmWithdraw(false); setWithdrawError(""); }}
                             className="rounded-xl border border-green-200 bg-white p-3 text-sm font-bold">เก็บที่ไว้</button>
-                          <button type="button" disabled={withdrawing} onClick={withdrawTournament}
+                          <button data-golf-button="danger" type="button" disabled={withdrawing} onClick={withdrawTournament}
                             className="rounded-xl bg-red-800 p-3 text-sm font-bold text-white disabled:opacity-60">
                             {withdrawing ? "กำลังถอน..." : "ยืนยันถอนสมัคร"}
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <button type="button" onClick={() => { setWithdrawError(""); setConfirmWithdraw(true); }}
+                      <button data-golf-button="danger-soft" type="button" onClick={() => { setWithdrawError(""); setConfirmWithdraw(true); }}
                         className="w-full rounded-xl border border-red-300 px-3 py-2 text-sm font-bold text-red-800">ถอนสมัคร</button>
                     ))}
                   </>
@@ -563,7 +563,7 @@ export default function TournamentDetail({ id }: { id: string }) {
                   <p className="text-sm font-bold text-amber-800">ที่สมัครเต็มแล้ว</p>
                 ) : (
                   <>
-                    <button type="button" disabled={joining} onClick={joinTournament}
+                    <button data-golf-button="primary" type="button" disabled={joining} onClick={joinTournament}
                       className="w-full rounded-xl bg-green-800 p-3 text-sm font-bold text-white disabled:opacity-60">
                       {joining ? "กำลังสมัคร..." : "สมัครเข้าร่วม"}
                     </button>
@@ -574,7 +574,7 @@ export default function TournamentDetail({ id }: { id: string }) {
                 {joinError && <p role="alert" className="text-sm text-red-800">{joinError}</p>}
                 {owner && tournament.registration_available && (tournament.visibility === "public" || tournament.owner_invite_code) && (
                   <div className="space-y-2 border-t border-green-100 pt-3">
-                    <button type="button" onClick={copyInvitation}
+                    <button data-golf-button="secondary" type="button" onClick={copyInvitation}
                       className="rounded-xl border border-green-200 px-3 py-2 text-sm font-bold text-green-800">
                       {copied ? "คัดลอกแล้ว" : "คัดลอกลิงก์สมัคร"}
                     </button>
@@ -590,7 +590,7 @@ export default function TournamentDetail({ id }: { id: string }) {
               <section aria-label="รายชื่อผู้สมัครสำหรับผู้จัด" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="font-bold">รายชื่อผู้สมัคร</h2>
-                  <button type="button" disabled={busyCheckIn !== null} onClick={reload} className="text-sm font-semibold underline disabled:opacity-60">อัปเดตรายชื่อ</button>
+                  <button data-golf-button="text" type="button" disabled={busyCheckIn !== null} onClick={reload} className="text-sm font-semibold underline disabled:opacity-60">อัปเดตรายชื่อ</button>
                 </div>
                 {checkIn && (
                   <div className="rounded-xl bg-green-50 p-3">
@@ -616,7 +616,7 @@ export default function TournamentDetail({ id }: { id: string }) {
                             {entry.checked_in_at && <span className="block text-xs font-semibold text-green-800">✓ เช็กอินแล้ว</span>}
                           </div>
                           {checkIn?.can_check_in && entry.check_in_key && (
-                            <button type="button" disabled={busyCheckIn !== null} onClick={() => toggleCheckIn(entry)}
+                            <button data-golf-button="secondary" type="button" disabled={busyCheckIn !== null} onClick={() => toggleCheckIn(entry)}
                               aria-label={(entry.checked_in_at ? "ยกเลิกเช็กอิน " : "มาถึงแล้ว ") + entry.display_name}
                               className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold text-green-900 disabled:opacity-60">
                               {busyCheckIn === entry.check_in_key ? "กำลังบันทึก..." : entry.checked_in_at ? "ยกเลิกเช็กอิน" : "มาถึงแล้ว"}
@@ -628,9 +628,9 @@ export default function TournamentDetail({ id }: { id: string }) {
                   </ol>
                 )}
                 <div className="flex justify-between gap-2 text-sm">
-                  {rosterPage > 0 && <button type="button" disabled={busyCheckIn !== null} className="font-semibold underline disabled:opacity-60" onClick={() => { setCheckInError(""); setRosterPage((page) => page - 1); }}>ก่อนหน้า</button>}
+                  {rosterPage > 0 && <button data-golf-button="text" type="button" disabled={busyCheckIn !== null} className="font-semibold underline disabled:opacity-60" onClick={() => { setCheckInError(""); setRosterPage((page) => page - 1); }}>ก่อนหน้า</button>}
                   {rosterState === "done" && (rosterPage + 1) * pageSize < (checkIn?.registered_count ?? tournament.registered_count) && (
-                    <button type="button" disabled={busyCheckIn !== null} className="ml-auto font-semibold underline" onClick={() => { setCheckInError(""); setRosterPage((page) => page + 1); }}>ถัดไป</button>
+                    <button data-golf-button="text" type="button" disabled={busyCheckIn !== null} className="ml-auto font-semibold underline" onClick={() => { setCheckInError(""); setRosterPage((page) => page + 1); }}>ถัดไป</button>
                   )}
                 </div>
               </section>
@@ -644,7 +644,7 @@ export default function TournamentDetail({ id }: { id: string }) {
             {openError && (
               <div role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-900">
                 <p>{openError}</p>
-                <button type="button" onClick={reload} disabled={opening} className="mt-2 font-semibold underline">โหลดรายละเอียดล่าสุด</button>
+                <button data-golf-button="text" type="button" onClick={reload} disabled={opening} className="mt-2 font-semibold underline">โหลดรายละเอียดล่าสุด</button>
               </div>
             )}
           </>

@@ -654,7 +654,7 @@ export default function TournamentForm({
     return (
       <main className="min-h-screen bg-[#f5f7ef] p-6 text-[#24452f]">
         <div className="mx-auto max-w-2xl space-y-4">
-          <a
+          <a data-golf-button="secondary"
             href="/tournament"
             className="inline-block rounded-xl bg-white px-4 py-2 shadow-sm"
           >
@@ -673,7 +673,7 @@ export default function TournamentForm({
       <div className="mx-auto max-w-2xl space-y-5">
 
         <div className="flex items-center gap-3">
-          <Link
+          <Link data-golf-button="secondary"
             href="/tournament"
             className="rounded-xl bg-white px-4 py-2 shadow-sm"
           >
@@ -768,7 +768,7 @@ export default function TournamentForm({
                   <p className="break-words text-sm font-bold">{selectedCourse.course_name}</p>
                   {selectedCourse.province && <p className="mt-1 text-xs text-gray-600">{selectedCourse.province}</p>}
                 </div>
-                <button
+                <button data-golf-button="text"
                   type="button"
                   className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-green-800 underline underline-offset-2"
                   onClick={() => {
@@ -813,7 +813,7 @@ export default function TournamentForm({
                     <ul aria-label="ผลค้นหาสนามกอล์ฟ" className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-green-100 p-1">
                       {courses.map(course => (
                         <li key={course.id}>
-                          <button
+                          <button data-golf-button="option"
                             type="button"
                             onClick={() => {
                               setSelectedCourse(course);
@@ -851,7 +851,7 @@ export default function TournamentForm({
             )}
 
             {layouts.map(l => (
-              <button
+              <button data-golf-button="choice" aria-pressed={selected.includes(l.id)}
                 key={l.id}
                 type="button"
                 disabled={!validLayout(l)}
@@ -895,7 +895,7 @@ export default function TournamentForm({
                 ["individual", "👤 บุคคล"],
                 ["team", "👥 ทีม"]
               ].map(([value, label]) => (
-                <button
+                <button data-golf-button="choice" aria-pressed={type === value}
                   key={value}
                   type="button"
                   onClick={() => changeType(value)}
@@ -1031,7 +1031,7 @@ export default function TournamentForm({
                 </p>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <button
+                  <button data-golf-button="choice" aria-pressed={lady === false}
                     type="button"
                     onClick={() => setLady(false)}
                     className={`rounded-xl border p-3 text-sm font-bold ${
@@ -1043,7 +1043,7 @@ export default function TournamentForm({
                     A / B / C
                   </button>
 
-                  <button
+                  <button data-golf-button="choice" aria-pressed={lady === true}
                     type="button"
                     onClick={() => setLady(true)}
                     className={`rounded-xl border p-3 text-sm font-bold ${
@@ -1212,7 +1212,7 @@ export default function TournamentForm({
               : "การแข่งขันจะถูกบันทึกเป็นฉบับร่าง ก่อนเปิดรับสมัคร"}
           </div>
 
-          <button
+          <button data-golf-button="primary"
             type="submit"
             disabled={saving || loading || layoutLoading}
             className="w-full rounded-2xl bg-[#2f7048] p-4 font-bold text-white shadow-sm disabled:opacity-50"

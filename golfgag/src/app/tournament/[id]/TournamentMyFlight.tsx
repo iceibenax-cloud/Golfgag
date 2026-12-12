@@ -39,7 +39,7 @@ export default function TournamentMyFlight({ id }: { id: string }) {
     <section aria-label="ก๊วนของฉัน" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">ก๊วนของฉัน</h2>
-        <button type="button" disabled={state === "loading"} onClick={() => { setState("loading"); setRefresh(n => n + 1); }}
+        <button data-golf-button="text" type="button" disabled={state === "loading"} onClick={() => { setState("loading"); setRefresh(n => n + 1); }}
           className="min-h-11 text-sm font-semibold underline disabled:opacity-50">อัปเดตก๊วน</button>
       </div>
       {state === "loading" ? <p role="status" className="text-sm">กำลังโหลดก๊วน...</p>

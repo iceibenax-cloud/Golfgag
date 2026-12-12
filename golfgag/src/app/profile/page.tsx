@@ -400,7 +400,7 @@ export default function ProfilePage() {
     return (
       <main className="min-h-screen bg-[#f5f7ef] p-8 text-center">
         {message || "ไม่พบข้อมูลสมาชิก"}
-        <button
+        <button data-golf-button="secondary"
           onClick={() => (window.location.href = "/")}
           className="mt-5 w-full rounded-xl bg-[#2f7048] py-3 font-semibold text-white"
         >
@@ -486,7 +486,7 @@ export default function ProfilePage() {
     <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-2xl space-y-5">
 
-        <button
+        <button data-golf-button="secondary"
           onClick={() => (window.location.href = "/")}
           className="inline-flex items-center gap-2 rounded-full bg-[#e2eddf] px-4 py-2 text-sm font-semibold text-[#2f7048] transition hover:bg-[#d5e6d2]"
         >
@@ -563,7 +563,7 @@ export default function ProfilePage() {
             />
           </div>
 
-          <button
+          <button data-golf-button="secondary"
             onClick={saveProfile}
             disabled={saving}
             className="w-full rounded-xl bg-[#2f7048] py-3 font-semibold text-white disabled:opacity-50"
@@ -616,7 +616,7 @@ export default function ProfilePage() {
             />
           </div>
 
-          <button
+          <button data-golf-button="primary"
             onClick={savePin}
             disabled={savingPin}
             className="w-full rounded-xl bg-[#2f7048] py-3 font-semibold text-white disabled:opacity-50"
@@ -694,7 +694,7 @@ export default function ProfilePage() {
           </p>
         </section>
 
-        <button
+        <button data-golf-button="danger-soft"
           onClick={logout}
           className="w-full rounded-xl border border-red-200 bg-white py-3 font-semibold text-red-600"
         >
