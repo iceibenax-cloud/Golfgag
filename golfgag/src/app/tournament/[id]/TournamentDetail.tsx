@@ -592,9 +592,9 @@ export default function TournamentDetail({ id }: { id: string }) {
             }} />
           )}
         {registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
-          (owner ? tournament.status === "in_progress" || tournament.status === "completed" : tournament.status === "completed") &&
+          (tournament.status === "in_progress" || tournament.status === "completed") &&
           tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
-            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} />
+            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} liveRound={tournament.status === "in_progress"} />
           )}
         {owner && tournament?.id === id && tournament.status === "completed" &&
           tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (

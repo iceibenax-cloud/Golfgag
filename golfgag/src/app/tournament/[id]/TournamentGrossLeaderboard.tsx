@@ -4,15 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { grossResultsCsv, grossResultsFilename, type GrossExport } from "./grossResultsCsv";
 
-type Row = { place: number | null; gross: number | null; nickname: string; holes_played: number; is_me: boolean };
+type Row = { place: number | null; gross: number | null; to_par?: number | null; nickname: string; holes_played: number; is_me: boolean };
 type Leaderboard = {
-  published: boolean; final: boolean; can_publish: boolean; holes: number; total_par: number;
+  live?: boolean; published: boolean; final: boolean; can_publish: boolean; holes: number; total_par: number;
   total_players: number; complete_players: number; row_count: number; rows: Row[];
 };
 const PAGE_SIZE = 25;
+const LIVE_REFRESH_MS = 15000;
+const formatRelative = (n: number) => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
 const toPar = (gross: number, par: number) => gross === par ? "E" : gross > par ? "+" + (gross - par) : String(gross - par);
 
-export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id: string; owner: boolean; refresh: number }) {
+export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRound = false }: { id: string; owner: boolean; refresh: number; liveRound?: boolean }) {
   const [data, setData] = useState<Leaderboard | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "hidden" | "error">("loading");
   const [page, setPage] = useState(0);
@@ -50,6 +52,19 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
   }, [id, refresh, page, revision]);
 
   useEffect(() => {
+    if (!liveRound || working || data?.final) return;
+    const tick = () => {
+      if (document.visibilityState === "visible" && !busy.current) setRevision(n => n + 1);
+    };
+    const timer = window.setInterval(tick, LIVE_REFRESH_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [liveRound, working, data?.final]);
+
+  useEffect(() => {
     return () => { if (download) URL.revokeObjectURL(download.href); };
   }, [download]);
 
@@ -80,6 +95,30 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
     setError(""); setNotice(""); setState("loading"); setDownload(null);
     if (page === n) setRevision(v => v + 1);
     else setPage(n);
+  }
+
+  async function toggleLive(on: boolean) {
+    if (!owner || !liveRound || !data || data.final || busy.current) return;
+    if (on && !window.confirm("ให้คนที่สมัครรายการนี้เห็นชื่อเล่นและคะแนนสะสมระหว่างแข่ง?")) return;
+    busy.current = true;
+    setWorking(true); setError(""); setNotice("");
+    try {
+      const { data: enabled, error } = await supabase.rpc("set_golf_tournament_live_leaderboard", {
+        p_tournament_id: id, p_enabled: on,
+      });
+      if (error || enabled !== on) {
+        setError("เปลี่ยนสถานะตารางอันดับสดไม่สำเร็จ ลองกดอัปเดตอันดับ");
+        return;
+      }
+      setState("loading");
+      setPage(0);
+      setRevision(n => n + 1);
+      setNotice(on ? "เปิดให้ผู้สมัครดูตารางอันดับสดแล้ว" : "ปิดตารางอันดับสดแล้ว");
+    } catch {
+      setError("เชื่อมต่อไม่สำเร็จ ลองกดอัปเดตอันดับ");
+    } finally {
+      busy.current = false; setWorking(false);
+    }
   }
 
   async function publish(on: boolean) {
@@ -117,7 +156,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
   return (
     <section aria-label="ตารางอันดับ Gross" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">ตารางอันดับ Gross</h2>
+        <h2 className="font-bold">{data?.live ? "Leaderboard สด · Gross" : "ตารางอันดับ Gross"}</h2>
         <button type="button" disabled={loading || working} onClick={() => jump(0)}
           className="min-h-11 text-sm font-semibold underline disabled:opacity-50">อัปเดตอันดับ</button>
       </div>
@@ -125,11 +164,13 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       {loading ? <p role="status" className="text-sm">กำลังโหลดอันดับ...</p>
         : state === "error" ? <p role="alert" className="text-sm text-red-800">โหลดอันดับไม่สำเร็จ ลองกดอัปเดตอันดับ</p>
-        : !data ? <p className="text-sm">ยังไม่พบผลที่ประกาศสำหรับบัญชีนี้</p>
+        : !data ? <p className="text-sm">{liveRound ? "ยังไม่เปิดตารางอันดับสด หรือรอบจบแล้วและยังไม่ได้ประกาศผล" : "ยังไม่พบผลที่ประกาศสำหรับบัญชีนี้"}</p>
         : (
           <>
-            <p className="text-sm font-semibold">{data.final ? "ผลหลังปิดรอบ" : "อันดับชั่วคราว"} · กรอกครบ {data.complete_players}/{data.total_players} คน</p>
-            <p className="text-xs text-gray-600">จัดอันดับเฉพาะผู้ที่กรอกครบ {data.holes} หลุม คะแนนเท่ากันได้อันดับร่วม</p>
+            <p className="text-sm font-semibold">{data.final ? "ผลหลังปิดรอบ" : data.live ? "อันดับสด (ยังไม่ใช่ผลทางการ)" : "อันดับชั่วคราว"} · กรอกครบ {data.complete_players}/{data.total_players} คน</p>
+            <p className="text-xs text-gray-600">{data.live
+              ? "จัดอันดับตามคะแนนเทียบพาร์ของหลุมที่บันทึกแล้ว คะแนนเท่ากันได้อันดับร่วม"
+              : `จัดอันดับเฉพาะผู้ที่กรอกครบ ${data.holes} หลุม คะแนนเท่ากันได้อันดับร่วม`}</p>
             {data.rows.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-72 text-left text-sm">
@@ -140,10 +181,10 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
                     <tr key={page*PAGE_SIZE+i} className={"border-b border-green-100 " + (row.is_me ? "bg-green-50" : "")}>
                       <td className="px-2 py-2 font-bold">{row.place ?? "–"}</td>
                       <td className="break-words px-2 py-2">{row.nickname}{row.is_me ? " (คุณ)" : ""}
-                        {row.place === null && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
+                        {(data.live || row.place === null) && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
                       </td>
                       <td className="px-2 py-2">{row.gross ?? "–"}</td>
-                      <td className="px-2 py-2">{row.gross === null ? "–" : toPar(row.gross,data.total_par)}</td>
+                      <td className="px-2 py-2">{row.gross === null ? "–" : data.live ? formatRelative(row.to_par ?? 0) : toPar(row.gross,data.total_par)}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -155,7 +196,13 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh }: { id:
             </div>
             {owner && (
               <div className="space-y-2 border-t border-green-100 pt-3">
-                <p className="text-xs text-gray-600">{data.published ? "ผู้เล่นในรอบนี้ดูผลได้แล้ว" : "ตอนนี้เฉพาะผู้จัดที่เห็นอันดับ"}</p>
+                <p className="text-xs text-gray-600">{data.published ? "ผู้เล่นในรอบนี้ดูผลได้แล้ว" : data.live ? "ผู้สมัครรายการนี้ดูอันดับสดได้" : "ตอนนี้เฉพาะผู้จัดที่เห็นอันดับ"}</p>
+                {liveRound && !data.final && (
+                  <button type="button" disabled={working} onClick={() => toggleLive(!data.live)}
+                    className="min-h-11 rounded-xl border border-green-200 px-3 text-sm font-bold disabled:opacity-50">
+                    {data.live ? "ปิด Leaderboard สด" : "เปิด Leaderboard สด"}
+                  </button>
+                )}
                 {data.final && (
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <button type="button" disabled={working || exporting} onClick={exportResults}
