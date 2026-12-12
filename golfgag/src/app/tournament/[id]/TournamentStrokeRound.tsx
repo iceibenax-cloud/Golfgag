@@ -7,7 +7,7 @@ type StrokeRound = {
   started: boolean; closed: boolean; can_start: boolean; can_close: boolean; can_score: boolean;
   pars: number[] | null; strokes: (number | null)[] | null;
   cards_total: number | null; cards_complete: number | null;
-  submitted_at?: string | null; can_manage_submission?: boolean;
+  playing_handicap?: number | null; submitted_at?: string | null; can_manage_submission?: boolean;
   cards_submitted?: number | null; cards_waiting_submission?: number | null;
 };
 type ScorecardProgress = {
@@ -19,6 +19,7 @@ const messages: Record<string, string> = {
   INVALID_STATE: "ตอนนี้เริ่มหรือปิดรอบไม่ได้ กรุณาอัปเดตสถานะ",
   PUBLISH_PAIRINGS_FIRST: "กรุณาประกาศก๊วนก่อนเริ่มการแข่งขัน",
   INVALID_LAYOUT: "ข้อมูลพาร์หรือจำนวนหลุมไม่ครบ",
+  MISSING_PLAYING_HANDICAPS: "กรุณาบันทึกแต้มต่อ Net ให้ครบทุกคนที่เช็กอินและอยู่ในก๊วนก่อนเริ่มรอบ",
   NO_PLAYERS: "ยังไม่มีคนเช็กอินและจัดก๊วน",
   NOT_AUTHORIZED: "บัญชีนี้ไม่มีสิทธิ์ทำรายการ",
   INVALID_STROKES: "กรอกจำนวนสโตรกเป็นเลข 1 ถึง 30",
@@ -382,6 +383,11 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
             {round.pars && round.strokes && (
               <div className="space-y-3">
                 <p className="text-sm font-bold text-green-950">สกอร์ของฉัน · {filled.length}/{round.pars.length} หลุม · รวม {totals.strokes} สโตรก{filled.length > 0 && ` (${relativeToPar(totals.strokes - totals.par)})`}</p>
+                {round.playing_handicap != null && (
+                  <p className="text-sm text-green-800">
+                    แต้มต่อที่ใช้: {round.playing_handicap}{allFilled && ` · Net ${totals.strokes - round.playing_handicap}`}
+                  </p>
+                )}
                 <div className="rounded-2xl border border-green-100 bg-white p-3 sm:p-4">
                   <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1fr)] items-center gap-1 sm:gap-2">
                     <button type="button" disabled={pending || hole === 1} onClick={() => selectHole(hole - 1)}

@@ -2,6 +2,8 @@ export type GrossExportRow = {
   place: number | null;
   nickname: string;
   gross: number | null;
+  net?: number | null;
+  playing_handicap?: number | null;
   to_par: number | null;
   holes_played: number;
 };
@@ -11,6 +13,7 @@ export type GrossExport = {
   tournament_date: string;
   holes: number;
   published: boolean;
+  mode?: "gross" | "net";
   rows: GrossExportRow[];
 };
 
@@ -26,8 +29,9 @@ function csvCell(value: string | number | null): string {
 }
 
 export function grossResultsCsv(report: GrossExport): string {
+  const net = report.mode === "net";
   const title: (string | number | null)[] = [
-    "รายการ", "วันที่", "สถานะประกาศ", "อันดับ", "ชื่อเล่น", "Gross",
+    "รายการ", "วันที่", "สถานะประกาศ", "อันดับ", "ชื่อเล่น", "Gross", ...(net ? ["แต้มต่อ", "Net"] : []),
     "เทียบพาร์", "หลุมที่กรอก", "จำนวนหลุม", "สถานะสกอร์",
   ];
   const rows = report.rows.map((row) => [
@@ -38,8 +42,8 @@ export function grossResultsCsv(report: GrossExport): string {
   return "\uFEFF" + [title, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
-export function grossResultsFilename(report: Pick<GrossExport, "name" | "tournament_date">): string {
+export function grossResultsFilename(report: Pick<GrossExport, "name" | "tournament_date" | "mode">): string {
   const title = report.name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _-]/gu, "").trim().slice(0, 60) || "Golfgag";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(report.tournament_date) ? report.tournament_date : "results";
-  return "Gross-" + title + "-" + date + ".csv";
+  return (report.mode === "net" ? "Net-" : "Gross-") + title + "-" + date + ".csv";
 }

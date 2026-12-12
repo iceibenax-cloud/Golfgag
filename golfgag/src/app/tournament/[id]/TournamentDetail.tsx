@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import TournamentPairings from "./TournamentPairings";
 import TournamentMyFlight from "./TournamentMyFlight";
+import TournamentNetHandicaps from "./TournamentNetHandicaps";
 import TournamentStrokeRound from "./TournamentStrokeRound";
 import TournamentGrossLeaderboard from "./TournamentGrossLeaderboard";
 import TournamentScoreReview from "./TournamentScoreReview";
@@ -175,10 +176,11 @@ export default function TournamentDetail({ id }: { id: string }) {
   const layouts = tournament?.layouts ?? [];
   const rosterVisible = registrationInstalled && owner && tournament?.status !== "draft";
   const isDraftOwner = owner && tournament?.status === "draft";
-  const hasGrossPanels = registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
-    tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross";
-  const showScorePanel = hasGrossPanels && tournament.status !== "draft" && tournament.status !== "cancelled";
-  const showRankPanel = hasGrossPanels && (tournament.status === "in_progress" || tournament.status === "completed");
+  const net = tournament?.scoring_method === "net";
+  const hasStrokePanels = registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
+    tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && (tournament.scoring_method === "gross" || net);
+  const showScorePanel = hasStrokePanels && tournament.status !== "draft" && tournament.status !== "cancelled";
+  const showRankPanel = hasStrokePanels && (tournament.status === "in_progress" || tournament.status === "completed");
 
   function jumpToPanel(panelId: "tournament-score-entry" | "tournament-gross-ranking") {
     const panel = document.getElementById(panelId);
@@ -607,6 +609,9 @@ export default function TournamentDetail({ id }: { id: string }) {
         {!loading && registrationInstalled && tournament?.id === id && tournament.registered && tournament.status !== "cancelled" && (
           <TournamentMyFlight key={"my-flight:" + id} id={id} />
         )}
+        {owner && showScorePanel && net && (tournament.status === "registration_open" || tournament.status === "registration_closed") && (
+          <TournamentNetHandicaps key={"net-handicaps:" + id} id={id} refresh={refresh + pairingsRevision} />
+        )}
         {showScorePanel && (
             <TournamentStrokeRound key={"stroke-round:" + id} id={id} owner={owner} layouts={layouts} onStatusChange={status => {
               setTournament(current => current ? { ...current, status, registration_available: false } : null);
@@ -614,10 +619,10 @@ export default function TournamentDetail({ id }: { id: string }) {
             }} />
           )}
         {showRankPanel && (
-            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} liveRound={tournament.status === "in_progress"} />
+            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} net={net} liveRound={tournament.status === "in_progress"} />
           )}
         {owner && tournament?.id === id && tournament.status === "completed" &&
-          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
+          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && (tournament.scoring_method === "gross" || net) && (
             <TournamentScoreReview key={"score-review:" + id} id={id} onAmend={() => setRefresh(v => v + 1)} />
           )}
         {rosterVisible && tournament?.id === id && checkIn && (
