@@ -37,6 +37,21 @@ function savedTotals(strokes: (number | null)[], pars: number[]) {
   }, { strokes: 0, par: 0 });
 }
 
+function splitScorecard(pars: number[], strokes: (number | null)[]) {
+  return Array.from({ length: Math.ceil(pars.length / 9) }, (_, block) => {
+    const start = block * 9;
+    const segmentPars = pars.slice(start, start + 9);
+    const segmentScores = strokes.slice(start, start + 9);
+    const subtotal = savedTotals(segmentScores, segmentPars);
+    return {
+      label: pars.length <= 9 ? "TOT" : block === 0 ? "OUT" : block === 1 ? "IN" : `N${start + 9}`,
+      fullPar: segmentPars.reduce((sum, par) => sum + par, 0),
+      subtotal,
+      holes: segmentPars.map((par, index) => ({ number: start + index + 1, par, score: segmentScores[index] ?? null })),
+    };
+  });
+}
+
 function scoreAppearance(strokes: number | null, par: number) {
   if (strokes === null) return { label: "ยังไม่กรอกคะแนน", color: "border-gray-300 bg-white text-gray-800" };
   const difference = strokes - par;
@@ -397,43 +412,66 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                     <p className="px-1 pb-2 text-xs text-gray-600">
                       {round.can_score ? "แสดงคะแนนที่บันทึกแล้ว แตะเลขหลุมเพื่อกลับไปแก้" : "แสดงคะแนนที่บันทึกแล้ว"}
                     </p>
-                    <table aria-label="สกอร์การ์ดของฉัน" className="w-full text-center text-sm tabular-nums">
-                      <thead className="bg-green-50 text-xs text-green-950">
-                        <tr>
-                          <th scope="col" className="p-2">หลุม</th>
-                          <th scope="col" className="p-2">พาร์</th>
-                          <th scope="col" className="p-2">คะแนน</th>
-                          <th scope="col" className="p-2">เทียบพาร์</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {round.pars.map((holePar, index) => {
-                          const saved = round.strokes?.[index] ?? null;
-                          const number = index + 1;
-                          return (
-                            <tr key={number} className={`border-b border-green-50 ${saved === null ? "text-gray-600" : "text-gray-900"}`}>
-                              <th scope="row" className="font-semibold">
-                                {round.can_score ? (
-                                  <button type="button" disabled={pending} onClick={() => jumpFromCard(number)} aria-label={`ไปจดสกอร์หลุม ${number}`}
-                                    className="min-h-11 min-w-11 rounded-lg text-green-800 underline underline-offset-2 disabled:opacity-50">{number}</button>
-                                ) : <span className="inline-block p-2">{number}</span>}
-                              </th>
-                              <td className="p-2">{holePar}</td>
-                              <td className="p-2">{saved === null ? <span aria-label="ยังไม่บันทึกคะแนน">–</span> : saved}</td>
-                              <td className="p-2">{saved === null ? "–" : relativeToPar(saved - holePar)}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot className="bg-green-50 text-xs font-bold text-green-950 sm:text-sm">
-                        <tr>
-                          <th scope="row" className="px-1 py-2">รวมที่บันทึก</th>
-                          <td className="p-2">{filled.length ? totals.par : "–"}</td>
-                          <td className="p-2">{filled.length ? totals.strokes : "–"}</td>
-                          <td className="p-2">{filled.length ? relativeToPar(totals.strokes - totals.par) : "–"}</td>
-                        </tr>
-                      </tfoot>
-                    </table>
+                    <p className="px-1 pb-2 text-xs text-gray-600 sm:hidden">เลื่อนตารางซ้าย–ขวาเพื่อดูทุกหลุม</p>
+                    <div className="space-y-3">
+                      {splitScorecard(round.pars, round.strokes).map((segment, index, segments) => {
+                        const showTotal = segments.length > 1 && index === segments.length - 1;
+                        return (
+                          <div key={segment.label} className="overflow-x-auto rounded-xl border border-gray-200"
+                            role="region" aria-label={`สกอร์การ์ดของฉัน ${segment.label}`} tabIndex={0}>
+                            <table className="w-full border-collapse text-center text-xs tabular-nums" aria-label={`สกอร์การ์ด ${segment.label}`}>
+                              <thead>
+                                <tr className="bg-green-800 text-white">
+                                  <th scope="col" className="sticky left-0 z-10 bg-green-800 px-2 py-2 text-left">HOLE</th>
+                                  {segment.holes.map(({ number }) => <th scope="col" key={number} className="min-w-9 px-1 py-2">{number}</th>)}
+                                  <th scope="col" className="bg-green-900 px-2 py-2">{segment.label}</th>
+                                  {showTotal && <th scope="col" className="bg-green-950 px-2 py-2">TOT</th>}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr className="bg-sky-50 text-sky-900">
+                                  <th scope="row" className="sticky left-0 z-10 bg-sky-50 px-2 py-1.5 text-left">PAR</th>
+                                  {segment.holes.map(({ number, par }) => <td key={number} className="py-1.5">{par}</td>)}
+                                  <td className="bg-sky-100 px-2 font-bold">{segment.fullPar}</td>
+                                  {showTotal && <td className="bg-sky-200 px-2 font-bold">{round.pars?.reduce((sum, par) => sum + par, 0)}</td>}
+                                </tr>
+                                <tr className="bg-white">
+                                  <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-white px-2 text-left text-green-950">ฉัน</th>
+                                  {segment.holes.map(({ number, par, score }) => {
+                                    const badge = (
+                                      <>
+                                        <span className={`inline-flex h-6 w-6 items-center justify-center rounded-md border font-bold ${scoreAppearance(score, par).color}`}>{score ?? "–"}</span>
+                                        <span className="text-[10px] text-gray-600">{score == null ? "" : relativeToPar(score - par)}</span>
+                                      </>
+                                    );
+                                    return (
+                                      <td key={number} className="p-0.5">
+                                        {round.can_score ? (
+                                          <button type="button" disabled={pending} onClick={() => jumpFromCard(number)}
+                                            aria-label={`ไปจดสกอร์หลุม ${number} · ${score == null ? "ยังไม่บันทึก" : score + " สโตรก " + relativeToPar(score - par)}`}
+                                            className="inline-flex min-h-11 w-full flex-col items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-green-800 disabled:opacity-50">{badge}</button>
+                                        ) : <span className="inline-flex min-h-11 flex-col items-center justify-center">{badge}</span>}
+                                      </td>
+                                    );
+                                  })}
+                                  <td className="bg-gray-50 px-2 py-1 font-bold">
+                                    {segment.subtotal.strokes || "–"}
+                                    {segment.subtotal.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(segment.subtotal.strokes - segment.subtotal.par)})</span>}
+                                  </td>
+                                  {showTotal && (
+                                    <td className="bg-green-50 px-2 py-1 font-bold text-green-900">
+                                      {totals.strokes || "–"}
+                                      {totals.strokes > 0 && <span className="block whitespace-nowrap text-[10px]">({relativeToPar(totals.strokes - totals.par)})</span>}
+                                    </td>
+                                  )}
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="px-1 pt-2 text-xs text-gray-600">คะแนนรวมและ +/− นับเฉพาะหลุมที่บันทึกแล้ว</p>
                   </div>
                 </details>
                 {round.can_manage_submission && !round.submitted_at && allFilled && (
