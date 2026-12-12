@@ -1,7 +1,16 @@
 
 "use client";
 
+import { useEffect } from "react";
+import { recoveryDestination } from "@/lib/passwordRecovery";
+
 export default function Home() {
+  useEffect(() => {
+    // Supabase can fall back to the configured site URL instead of the
+    // requested reset route. Forward only a recognized recovery callback.
+    const target = recoveryDestination(window.location.hash);
+    if (target) window.location.replace(target);
+  }, []);
   const menus = [
     {
       icon: "🏌️",
