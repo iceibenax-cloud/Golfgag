@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import TournamentCustomResults from "./TournamentCustomResults";
+import DeleteMistakenTournament from "./DeleteMistakenTournament";
 import TournamentPairings from "./TournamentPairings";
 import TournamentMatchPlay from "./TournamentMatchPlay";
 import { supportsTournamentMatchPlay } from "../matchPlaySupport";
@@ -507,7 +508,7 @@ export default function TournamentDetail({ id }: { id: string }) {
             {isDraftOwner && (
               <section className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
                 <h2 className="font-bold">สำหรับผู้จัดการแข่งขัน</h2>
-                <p className="text-sm text-gray-700">ตรวจสนาม วันแข่ง เวลา ค่าสมัคร และจำนวนที่รับก่อนเปิด เมื่อเปิดแล้วจะใช้ปุ่มแก้ไขหรือลบฉบับร่างไม่ได้</p>
+                <p className="text-sm text-gray-700">ตรวจสนาม วันแข่ง เวลา ค่าสมัคร และจำนวนที่รับก่อนเปิด เมื่อเปิดแล้วจะแก้ไขข้อมูลหลักไม่ได้</p>
                 {!registrationInstalled && <p className="text-sm font-semibold text-amber-800">ฐานข้อมูลนี้ยังไม่ได้ติดตั้งระบบรับสมัคร</p>}
                 {scheduleExpired && <p className="text-sm font-semibold text-red-800">วันแข่งหรือกำหนดปิดรับสมัครผ่านไปแล้ว กรุณาแก้วันเวลาก่อน</p>}
                 {(!course || !layouts.length) && <p className="text-sm font-semibold text-red-800">กรุณาตรวจสนามและคอร์สในฉบับร่างก่อนเปิดรับสมัคร</p>}
@@ -633,6 +634,11 @@ export default function TournamentDetail({ id }: { id: string }) {
                   )}
                 </div>
               </section>
+            )}
+            {owner && registrationInstalled && ["draft", "registration_open", "registration_closed"].includes(tournament.status) && (
+              tournament.registered_count === 0
+                ? <DeleteMistakenTournament key={"delete-mistake:" + id} id={id} title={tournament.tournament_name} />
+                : <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">ลบรายการนี้ไม่ได้ เพราะมีผู้สมัครแล้ว</p>
             )}
             {success && <p role="status" className="text-sm font-semibold text-green-800">{success}</p>}
             {openError && (
