@@ -42,6 +42,17 @@ export function drawOne(names: readonly string[], pick = randomIndex) {
   };
 }
 
+export type GrandPrizeEligibility = "everyone" | "not-yet-won";
+
+export function grandPrizePool(
+  remaining: readonly string[],
+  regularWinners: readonly string[],
+  eligibility: GrandPrizeEligibility,
+): readonly string[] {
+  // These lists are a partition of the original, validated roster.
+  return eligibility === "everyone" ? [...regularWinners, ...remaining] : remaining;
+}
+
 export function splitTeams(names: readonly string[], count: number, pick = randomIndex): string[][] {
   if (!Number.isInteger(count) || count < 2 || count > Math.min(names.length, MAX_TEAMS)) {
     throw new Error(`เลือกจำนวนทีมตั้งแต่ 2 ถึง ${Math.min(names.length, MAX_TEAMS)} ทีม`);
