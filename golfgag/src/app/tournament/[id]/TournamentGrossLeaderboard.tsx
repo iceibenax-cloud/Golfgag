@@ -154,7 +154,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, liveRou
   if (state === "hidden" || (owner && state === "ready" && !data)) return null;
   const loading = state === "loading";
   return (
-    <section aria-label="ตารางอันดับ Gross" className="space-y-3 rounded-3xl bg-white p-5 shadow-sm">
+    <section id="tournament-gross-ranking" tabIndex={-1} aria-label="ตารางอันดับ Gross" className="scroll-mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm focus-visible:outline-2 focus-visible:outline-green-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">{data?.live ? "Leaderboard สด · Gross" : "ตารางอันดับ Gross"}</h2>
         <button type="button" disabled={loading || working} onClick={() => jump(0)}

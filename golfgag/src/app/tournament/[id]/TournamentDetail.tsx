@@ -175,6 +175,16 @@ export default function TournamentDetail({ id }: { id: string }) {
   const layouts = tournament?.layouts ?? [];
   const rosterVisible = registrationInstalled && owner && tournament?.status !== "draft";
   const isDraftOwner = owner && tournament?.status === "draft";
+  const hasGrossPanels = registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
+    tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross";
+  const showScorePanel = hasGrossPanels && tournament.status !== "draft" && tournament.status !== "cancelled";
+  const showRankPanel = hasGrossPanels && (tournament.status === "in_progress" || tournament.status === "completed");
+
+  function jumpToPanel(panelId: "tournament-score-entry" | "tournament-gross-ranking") {
+    const panel = document.getElementById(panelId);
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "start" });
+  }
   const isFull = Boolean(tournament && tournament.registered_count >= tournament.max_players);
 
   useEffect(() => {
@@ -424,6 +434,20 @@ export default function TournamentDetail({ id }: { id: string }) {
                   {layouts.map((layout) => `${layout.layout_name} (${layout.hole_count} หลุม)`).join(" → ")}
                 </p>
               )}
+              {showScorePanel && (
+                <nav aria-label="ทางลัดรายการแข่งขัน" className="flex flex-wrap gap-2 pt-1">
+                  <button type="button" onClick={() => jumpToPanel("tournament-score-entry")}
+                    className="min-h-11 flex-1 rounded-xl bg-white px-3 text-sm font-bold text-green-950 focus-visible:ring-2 focus-visible:ring-sky-300">
+                    {tournament.status === "in_progress" ? "จดสกอร์" : "สกอร์การแข่งขัน"}
+                  </button>
+                  {showRankPanel && (
+                    <button type="button" onClick={() => jumpToPanel("tournament-gross-ranking")}
+                      className="min-h-11 flex-1 rounded-xl border border-green-200 px-3 text-sm font-bold text-white focus-visible:ring-2 focus-visible:ring-sky-300">
+                      ดูอันดับ
+                    </button>
+                  )}
+                </nav>
+              )}
             </header>
 
             <section className="space-y-4 rounded-3xl bg-white p-5 shadow-sm">
@@ -583,17 +607,13 @@ export default function TournamentDetail({ id }: { id: string }) {
         {!loading && registrationInstalled && tournament?.id === id && tournament.registered && tournament.status !== "cancelled" && (
           <TournamentMyFlight key={"my-flight:" + id} id={id} />
         )}
-        {registrationInstalled && tournament?.id === id &&
-          (owner || tournament.registered) && tournament.status !== "draft" && tournament.status !== "cancelled" &&
-          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
+        {showScorePanel && (
             <TournamentStrokeRound key={"stroke-round:" + id} id={id} owner={owner} layouts={layouts} onStatusChange={status => {
               setTournament(current => current ? { ...current, status, registration_available: false } : null);
               setRefresh(current => current + 1);
             }} />
           )}
-        {registrationInstalled && tournament?.id === id && (owner || tournament.registered) &&
-          (tournament.status === "in_progress" || tournament.status === "completed") &&
-          tournament.competition_type === "individual" && tournament.competition_format === "stroke_play" && tournament.scoring_method === "gross" && (
+        {showRankPanel && (
             <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} liveRound={tournament.status === "in_progress"} />
           )}
         {owner && tournament?.id === id && tournament.status === "completed" &&
