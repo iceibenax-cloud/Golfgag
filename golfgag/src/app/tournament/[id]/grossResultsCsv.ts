@@ -36,7 +36,8 @@ export function grossResultsCsv(report: GrossExport): string {
   ];
   const rows = report.rows.map((row) => [
     report.name, report.tournament_date, report.published ? "ประกาศแล้ว" : "ยังไม่ประกาศ",
-    row.place, row.nickname, row.gross, row.to_par, row.holes_played,
+    row.place, row.nickname, row.gross, ...(net ? [row.playing_handicap ?? null, row.net ?? null] : []),
+    row.to_par, row.holes_played,
     report.holes, row.place === null ? "กรอกไม่ครบ" : "กรอกครบ",
   ]);
   return "\uFEFF" + [title, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
