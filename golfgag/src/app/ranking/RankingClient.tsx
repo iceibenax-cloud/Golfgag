@@ -16,7 +16,14 @@ type Entry = {
 };
 type Load<T> = { state: "loading" | "login" | "error" } | { state: "ready"; data: T };
 
-function Standings({ groupId, holes }: { groupId: string; holes: 9 | 18 }) {
+const periods = [
+  { value: "all", label: "ตลอดเวลา" },
+  { value: "month", label: "เดือนนี้" },
+  { value: "year", label: "ปีนี้" },
+] as const;
+type Period = (typeof periods)[number]["value"];
+
+function Standings({ groupId, holes, period }: { groupId: string; holes: 9 | 18; period: Period }) {
   const [result, setResult] = useState<Load<Entry[]>>({ state: "loading" });
   const [version, setVersion] = useState(0);
 
@@ -24,7 +31,7 @@ function Standings({ groupId, holes }: { groupId: string; holes: 9 | 18 }) {
     let active = true;
     async function fetchStandings() {
       try {
-        const { data, error } = await supabase.rpc("get_golf_group_ranking", { p_group_id: groupId, p_holes: holes });
+        const { data, error } = await supabase.rpc("get_golf_group_ranking", { p_group_id: groupId, p_holes: holes, p_period: period });
         if (!active) return;
         setResult(error ? { state: "error" } : { state: "ready", data: (data ?? []) as Entry[] });
       } catch {
@@ -33,7 +40,7 @@ function Standings({ groupId, holes }: { groupId: string; holes: 9 | 18 }) {
     }
     void fetchStandings();
     return () => { active = false; };
-  }, [groupId, holes, version]);
+  }, [groupId, holes, period, version]);
 
   return (
     <section aria-label={`อันดับ ${holes} หลุม`} className="space-y-3">
@@ -51,7 +58,7 @@ function Standings({ groupId, holes }: { groupId: string; holes: 9 | 18 }) {
       {result.state === "loading" && <p role="status" className="text-sm">กำลังโหลดอันดับ…</p>}
       {result.state === "error" && <p role="alert" className="text-sm text-red-700">โหลดอันดับไม่ได้ ลองกดโหลดอันดับล่าสุดอีกครั้ง</p>}
       {result.state === "ready" && (result.data.length === 0 ? (
-        <p className="rounded-xl bg-[#eef5ea] p-4 text-sm">ยังไม่มีสกอร์ที่บันทึกครบ {holes} หลุมในก๊วนนี้</p>
+        <p className="rounded-xl bg-[#eef5ea] p-4 text-sm">ยังไม่มีสกอร์ที่บันทึกครบ {holes} หลุม{period === "all" ? "ในก๊วนนี้" : "ในช่วงเวลาที่เลือก"}</p>
       ) : (
         <table className="w-full table-fixed text-left text-sm">
           <thead className="border-b border-[#dce9d9] text-[#45644d]">
@@ -85,6 +92,7 @@ function Standings({ groupId, holes }: { groupId: string; holes: 9 | 18 }) {
 export default function RankingClient() {
   const [groups, setGroups] = useState<Load<Group[]>>({ state: "loading" });
   const [selected, setSelected] = useState("");
+  const [period, setPeriod] = useState<Period>("all");
   const [holes, setHoles] = useState<9 | 18>(18);
   const [version, setVersion] = useState(0);
 
@@ -138,8 +146,19 @@ export default function RankingClient() {
                 className={`min-h-11 rounded-xl px-2 font-bold ${size === holes ? "bg-[#2f7048] text-white" : ""}`}>{size} หลุม</button>
             ))}
           </div>
-          <Standings key={`${selected}:${holes}`} groupId={selected} holes={holes} />
-          <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ คะแนนเฉลี่ยเท่ากันได้อันดับร่วม</p>
+          <div>
+            <p id="rank-period-label" className="mb-1 text-sm font-semibold">ช่วงเวลา</p>
+            <div role="group" aria-labelledby="rank-period-label" className="grid grid-cols-3 gap-1 rounded-2xl bg-[#eef5ea] p-2">
+              {periods.map(({ value, label }) => (
+                <button key={value} type="button" aria-pressed={value === period} onClick={() => setPeriod(value)}
+                  className={`min-h-11 rounded-xl px-1 text-sm font-bold ${value === period ? "bg-[#2f7048] text-white" : ""}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Standings key={`${selected}:${holes}:${period}`} groupId={selected} holes={holes} period={period} />
+          <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ ช่วงเวลานับจากวันออกรอบตามเวลาไทย คะแนนเฉลี่ยเท่ากันได้อันดับร่วม</p>
         </>
       ))}
     </div>
