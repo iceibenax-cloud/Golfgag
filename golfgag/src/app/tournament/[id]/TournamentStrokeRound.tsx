@@ -165,17 +165,35 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
 
   async function setRoundState(close: boolean) {
     if (!round || busy.current || !(close ? round.can_close : round.can_start)) return;
-    const remaining = (round.cards_total ?? 0) - (round.cards_complete ?? 0);
-    const unsubmitted = round.cards_waiting_submission ?? 0;
-    const question = close
-      ? (remaining > 0 ? "ยังมี " + remaining + " คนกรอกไม่ครบ " : "") +
-        (unsubmitted > 0 ? "และ " + unsubmitted + " คนกรอกครบแต่ยังไม่ยืนยันส่ง " : "") +
-        "ปิดการกรอกสกอร์และจบการแข่งขัน? หลังปิดผู้เล่นจะแก้คะแนนไม่ได้"
-      : "เริ่มการแข่งขันและปิดรับสมัคร? ระบบจะเปิดสกอร์ให้คนที่เช็กอินและอยู่ในก๊วนที่ประกาศแล้วเท่านั้น";
-    if (!window.confirm(question)) return;
+    if (!close && !window.confirm("เริ่มการแข่งขันและปิดรับสมัคร? ระบบจะเปิดสกอร์ให้คนที่เช็กอินและอยู่ในก๊วนที่ประกาศแล้วเท่านั้น")) return;
     busy.current = true;
     setPending(true); setError(""); setNotice("");
+    let writeAttempted = false;
     try {
+      if (close) {
+        const { data, error } = await supabase.rpc("get_golf_tournament_stroke_round", { p_tournament_id: id });
+        const latest = data as StrokeRound | null;
+        if (error || !latest ||
+          latest.cards_total == null || latest.cards_complete == null || latest.cards_waiting_submission == null) {
+          setError("ตรวจสถานะสกอร์ล่าสุดไม่สำเร็จ ยังไม่ได้ปิดรอบ กรุณาลองอีกครั้ง");
+          return;
+        }
+        if (!latest.can_close) {
+          setError("สถานะรอบเปลี่ยนแล้ว กรุณากดอัปเดตสกอร์");
+          return;
+        }
+        const missing = latest.cards_total - latest.cards_complete;
+        const waiting = latest.cards_waiting_submission;
+        const warnings = [
+          missing > 0 ? "กรอกไม่ครบ " + missing + " คน" : "",
+          waiting > 0 ? "กรอกครบแต่ยังไม่ส่ง " + waiting + " คน" : "",
+          inputChanged && round.can_score ? "คะแนนของคุณที่ยังไม่บันทึกจะไม่ถูกนับ" : "",
+        ].filter(Boolean);
+        const question = (warnings.length ? warnings.join("\n") + "\n\n" : "") +
+          "ปิดการกรอกสกอร์และจบการแข่งขัน? หลังปิดผู้เล่นจะแก้คะแนนไม่ได้";
+        if (!window.confirm(question)) return;
+      }
+      writeAttempted = true;
       const { data, error } = await supabase.rpc("set_golf_tournament_stroke_round", { p_tournament_id: id, p_close: close });
       if (error || !data) {
         setError(messages[error?.message ?? ""] ?? "เปลี่ยนสถานะการแข่งขันไม่สำเร็จ");
@@ -183,11 +201,12 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
+      if (close) setInput(String(result.strokes?.[hole - 1] ?? ""));
       onStatusChange(result.closed ? "completed" : "in_progress");
       setNotice(close ? "ปิดการกรอกสกอร์แล้ว" : "เริ่มการแข่งขันแล้ว ผู้เล่นเปิดหน้านี้เพื่อกรอกสกอร์ได้");
     } catch {
-      setStale(true);
-      setError("เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตสถานะก่อนลองใหม่");
+      if (writeAttempted) setStale(true);
+      setError(writeAttempted ? "เชื่อมต่อไม่สำเร็จ กรุณาอัปเดตสถานะก่อนลองใหม่" : "ตรวจสถานะสกอร์ล่าสุดไม่สำเร็จ ยังไม่ได้ปิดรอบ กรุณาลองอีกครั้ง");
     } finally {
       busy.current = false;
       setPending(false);
