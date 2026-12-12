@@ -28,7 +28,7 @@ async function verifyRecovery(): Promise<Verification> {
     const { data, error } = await client.auth.setSession({
       access_token: link.access_token, refresh_token: link.refresh_token,
     });
-    if (error?.status && error.status >= 500 || error?.name === "AuthRetryableFetchError") return { state: "offline" };
+    if ((error?.status && error.status >= 500) || error?.name === "AuthRetryableFetchError") return { state: "offline" };
     if (error || !data.session || !data.user || data.user.is_anonymous) return { state: "expired" };
     return { state: "ready", client };
   } catch {
@@ -48,13 +48,33 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let active = true;
+    function watch(task: Promise<Verification>) {
+      void task.then((result) => {
+        if (!active || verification.current !== task) return;
+        if (result.state === "ready") sessionClient.current = result.client;
+        setStatus(result.state);
+      }, () => { if (active && verification.current === task) setStatus("offline"); });
+    }
     verification.current ??= verifyRecovery();
-    void verification.current.then((result) => {
-      if (!active) return;
-      if (result.state === "ready") sessionClient.current = result.client;
-      setStatus(result.state);
-    }, () => { if (active) setStatus("offline"); });
-    return () => { active = false; };
+    watch(verification.current);
+
+    function openNewLink() {
+      if (!window.location.hash || pending.current) return;
+      sessionClient.current = null;
+      setPassword("");
+      setConfirmPassword("");
+      setMessage("");
+      setStatus("checking");
+      verification.current = verifyRecovery();
+      watch(verification.current);
+    }
+    // Browsers can open another email link in the same tab as a hash-only
+    // navigation, so the recovery page may not remount.
+    window.addEventListener("hashchange", openNewLink);
+    return () => {
+      active = false;
+      window.removeEventListener("hashchange", openNewLink);
+    };
   }, []);
 
   async function updatePassword(event: FormEvent<HTMLFormElement>) {
