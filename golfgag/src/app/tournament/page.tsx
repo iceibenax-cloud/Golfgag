@@ -12,12 +12,11 @@ type Tournament = {
   competition_type: string;
   competition_format: string;
   status: string;
-  created_by: string;
-  visibility: string;
+  is_owner: boolean;
 };
 
 const columns =
-  "id,tournament_name,tournament_date,tee_off_time,competition_type,competition_format,status,created_by,visibility";
+  "id,tournament_name,tournament_date,tee_off_time,competition_type,competition_format,status";
 
 const tabs = [
   { id: "upcoming", label: "กำลังจะมาถึง" },
@@ -36,7 +35,7 @@ const statusLabels: Record<string, string> = {
 
 export default function TournamentPage() {
   const [tab, setTab] = useState("upcoming");
-  const [currentUserId, setCurrentUserId] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const [mine, setMine] = useState<Tournament[]>([]);
   const [published, setPublished] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +49,7 @@ export default function TournamentPage() {
   const [deleteError, setDeleteError] = useState("");
 
   function openDelete(item: Tournament) {
-    if (item.created_by !== currentUserId ||
+    if (!item.is_owner ||
         item.status !== "draft") return;
 
     setPin("");
@@ -118,25 +117,34 @@ export default function TournamentPage() {
 
 
   useEffect(() => {
+    const recheck = () => setRefresh(value => value + 1);
+    window.addEventListener("focus", recheck);
+    window.addEventListener("pageshow", recheck);
+    return () => {
+      window.removeEventListener("focus", recheck);
+      window.removeEventListener("pageshow", recheck);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     async function load() {
       try {
         const { data, error: authError } =
           await supabase.auth.getUser();
 
+        if (!active) return;
         if (authError || !data.user) {
+          setMine([]);
+          setPublished([]);
           setError("กรุณาเข้าสู่ระบบก่อนใช้งาน");
           return;
         }
 
         const userId = data.user.id;
-        setCurrentUserId(userId);
 
         const [a, b] = await Promise.all([
-          supabase
-            .from("golf_tournaments")
-            .select(columns)
-            .eq("created_by", userId)
-            .order("tournament_date"),
+          supabase.rpc("list_my_golf_tournaments"),
 
           supabase
             .from("golf_tournaments")
@@ -147,21 +155,29 @@ export default function TournamentPage() {
             .order("tournament_date"),
         ]);
 
+        if (!active) return;
         if (a.error) throw a.error;
         if (b.error) throw b.error;
 
-        setMine((a.data ?? []) as Tournament[]);
-        setPublished((b.data ?? []) as Tournament[]);
+        const myTournaments = (a.data ?? []) as Tournament[];
+        const myIds = new Set(myTournaments.map(item => item.id));
+        setMine(myTournaments);
+        setPublished((b.data ?? [])
+          .filter(item => !myIds.has(item.id))
+          .map(item => ({ ...item, is_owner: false })));
+        setError("");
       } catch (err) {
+        if (!active) return;
         console.error(err);
         setError("ไม่สามารถโหลดข้อมูลการแข่งขันได้");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
-    load();
-  }, []);
+    void load();
+    return () => { active = false; };
+  }, [refresh]);
 
   const filtered = mine.filter((item) => {
     if (tab === "live") {
@@ -179,7 +195,7 @@ export default function TournamentPage() {
     ].includes(item.status);
   });
 
-  function renderTournament(item: Tournament) {
+  function renderTournament(item: Tournament, joined = false) {
     return (
       <div
         key={item.id}
@@ -213,6 +229,10 @@ export default function TournamentPage() {
           {item.competition_format.replace(/_/g, " ")}
         </p>
 
+        {joined && !item.is_owner && (
+          <p className="mt-1 text-xs font-semibold text-green-800">สมัครแล้ว</p>
+        )}
+
         <Link
           href={`/tournament/${item.id}`}
           className="mt-3 inline-flex rounded-xl border border-green-200 bg-white px-3 py-2 text-sm font-semibold text-green-800"
@@ -220,7 +240,7 @@ export default function TournamentPage() {
           ดูรายละเอียด
         </Link>
 
-        {item.created_by === currentUserId &&
+        {item.is_owner &&
           item.status === "draft" && (
             <div className="mt-4 grid grid-cols-2 gap-2 border-t border-green-100 pt-3">
 
@@ -327,7 +347,10 @@ export default function TournamentPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  setTab(item.id);
+                  setRefresh(value => value + 1);
+                }}
                 className={`rounded-lg px-2 py-3 text-xs font-semibold ${
                   tab === item.id
                     ? "bg-[#2f7048] text-white"
@@ -351,11 +374,11 @@ export default function TournamentPage() {
                   ยังไม่มีการแข่งขัน
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
-                  รายการการแข่งขันจะแสดงที่นี่
+                  รายการที่คุณสร้างหรือสมัครไว้จะแสดงที่นี่
                 </p>
               </div>
             ) : (
-              filtered.map(renderTournament)
+              filtered.map(item => renderTournament(item, true))
             )}
           </div>
         </section>
@@ -375,7 +398,7 @@ export default function TournamentPage() {
                 ยังไม่มีการแข่งขันที่เปิดรับสมัคร
               </p>
             ) : (
-              published.map(renderTournament)
+              published.map(item => renderTournament(item))
             )}
           </div>
         </section>
