@@ -18,6 +18,7 @@ const PROGRESS_PAGE_SIZE = 25;
 const messages: Record<string, string> = {
   INVALID_STATE: "ตอนนี้เริ่มหรือปิดรอบไม่ได้ กรุณาอัปเดตสถานะ",
   PUBLISH_PAIRINGS_FIRST: "กรุณาประกาศก๊วนก่อนเริ่มการแข่งขัน",
+  SYSTEM_36_REQUIRES_18: "System 36 ต้องใช้สนาม 18 หลุม",
   INVALID_LAYOUT: "ข้อมูลพาร์หรือจำนวนหลุมไม่ครบ",
   MISSING_PLAYING_HANDICAPS: "กรุณาบันทึกแต้มต่อ Net ให้ครบทุกคนที่เช็กอินและอยู่ในก๊วนก่อนเริ่มรอบ",
   NO_PLAYERS: "ยังไม่มีคนเช็กอินและจัดก๊วน",

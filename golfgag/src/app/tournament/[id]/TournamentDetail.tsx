@@ -178,6 +178,7 @@ export default function TournamentDetail({ id }: { id: string }) {
   const rosterVisible = registrationInstalled && owner && tournament?.status !== "draft";
   const isDraftOwner = owner && tournament?.status === "draft";
   const net = tournament?.scoring_method === "net";
+  const system36 = tournament?.scoring_method === "system_36";
   const scorecardSupported = tournament
     ? supportsTournamentScorecard(tournament.competition_type, tournament.competition_format, tournament.scoring_method)
     : false;
@@ -628,7 +629,7 @@ export default function TournamentDetail({ id }: { id: string }) {
             }} />
           )}
         {showRankPanel && (
-            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} net={net} liveRound={tournament.status === "in_progress"} />
+            <TournamentGrossLeaderboard key={"gross-leaderboard:" + id} id={id} owner={owner} refresh={refresh} net={net || system36} system36={system36} liveRound={tournament.status === "in_progress"} />
           )}
         {owner && tournament?.id === id && tournament.status === "completed" &&
           scorecardSupported && (

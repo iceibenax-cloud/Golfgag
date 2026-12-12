@@ -13,7 +13,7 @@ export type GrossExport = {
   tournament_date: string;
   holes: number;
   published: boolean;
-  mode?: "gross" | "net";
+  mode?: "gross" | "net" | "system_36";
   rows: GrossExportRow[];
 };
 
@@ -29,7 +29,7 @@ function csvCell(value: string | number | null): string {
 }
 
 export function grossResultsCsv(report: GrossExport): string {
-  const net = report.mode === "net";
+  const net = report.mode === "net" || report.mode === "system_36";
   const title: (string | number | null)[] = [
     "รายการ", "วันที่", "สถานะประกาศ", "อันดับ", "ชื่อเล่น", "Gross", ...(net ? ["แต้มต่อ", "Net"] : []),
     "เทียบพาร์", "หลุมที่กรอก", "จำนวนหลุม", "สถานะสกอร์",
@@ -46,5 +46,5 @@ export function grossResultsCsv(report: GrossExport): string {
 export function grossResultsFilename(report: Pick<GrossExport, "name" | "tournament_date" | "mode">): string {
   const title = report.name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N} _-]/gu, "").trim().slice(0, 60) || "Golfgag";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(report.tournament_date) ? report.tournament_date : "results";
-  return (report.mode === "net" ? "Net-" : "Gross-") + title + "-" + date + ".csv";
+  return (report.mode === "system_36" ? "System-36-" : report.mode === "net" ? "Net-" : "Gross-") + title + "-" + date + ".csv";
 }
