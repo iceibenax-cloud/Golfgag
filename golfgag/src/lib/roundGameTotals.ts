@@ -8,6 +8,10 @@ export function parseBaht(value: string): number | null {
   return Number(whole) * 100 + Number(fractional.padEnd(2, "0"));
 }
 
+export function isTurboHole(number: number) {
+  return number === 9 || number === 18;
+}
+
 export function dogfightTotals(
   players: readonly GamePlayer[],
   holes: readonly GameHole[],
@@ -33,7 +37,7 @@ export function dogfightTotals(
         const delta = strokes[winner] - hole.par;
         // The published GolfMate preset, expressed in points.
         const base = strokes[winner] === 1 ? 50 : delta <= -3 ? 4 : delta === -2 ? 3 : delta === -1 && options.birdieDouble ? 2 : 1;
-        const pointsWon = base * (options.turbo && [9, 18].includes(hole.number) ? 2 : 1);
+        const pointsWon = base * (options.turbo && isTurboHole(hole.number) ? 2 : 1);
         points[winner] += pointsWon;
         points[loser] -= pointsWon;
       }
@@ -61,6 +65,7 @@ export function rankedHoleAmounts(
   scores: GameScores,
   rankAmounts: readonly number[],
   satangPerUnit?: number,
+  turbo = false,
 ): RankHoleResult[] {
   if (rankAmounts.length !== players.length || !isRankSchedule(rankAmounts)) return [];
   const orderedHoles = [...holes].sort((a, b) => a.number - b.number);
@@ -69,10 +74,11 @@ export function rankedHoleAmounts(
     const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
     return Number.isSafeInteger(value) && value > 0 ? value : NaN;
   }));
-  const multiplier = satangPerUnit ?? 1;
   type TieStatus = "tie" | "rounding";
 
   return orderedHoles.map(({ number }, origin) => {
+    // A tail playoff inherits its original hole's value, never the later hole's multiplier.
+    const multiplier = (satangPerUnit ?? 1) * (turbo && isTurboHole(number) ? 2 : 1);
     const amounts = players.map(() => 0);
     function assign(indices: number[], slots: readonly number[], index: number): TieStatus | null {
       if (slots.every((value) => value === slots[0])) {
@@ -122,9 +128,9 @@ export function parseRankUnit(value: string) {
   return /^[+-]?\d{1,3}$/.test(value.trim()) ? Number(value) : NaN;
 }
 
-export function rankCapAllows(rankUnits: readonly number[], satangPerUnit: number, capSatang: number) {
+export function rankCapAllows(rankUnits: readonly number[], satangPerUnit: number, capSatang: number, turboInRound = false) {
   return isRankSchedule(rankUnits)
     && Number.isSafeInteger(satangPerUnit) && satangPerUnit >= 0
     && Number.isSafeInteger(capSatang) && capSatang >= 0
-    && Math.abs(rankUnits.at(-1)!) * satangPerUnit <= capSatang;
+    && Math.abs(rankUnits.at(-1)!) * satangPerUnit * (turboInRound ? 2 : 1) <= capSatang;
 }
