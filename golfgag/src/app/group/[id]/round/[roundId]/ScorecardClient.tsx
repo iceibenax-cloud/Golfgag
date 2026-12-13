@@ -1,5 +1,6 @@
 "use client";
 
+import { RoundGameCalculator } from "@/components/RoundGameCalculator";
 import { RoundScorecard } from "@/components/RoundScorecard";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
@@ -65,6 +66,7 @@ export default function ScorecardClient({
   const [copied, setCopied] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showScorecard, setShowScorecard] = useState(false);
+  const [calculatorScores, setCalculatorScores] = useState<Record<string, string> | null>(null);
 
   const [canChangeCourse, setCanChangeCourse] = useState(false);
   const [courseOptions, setCourseOptions] = useState<LayoutData[]>([]);
@@ -875,6 +877,11 @@ async function saveManagedPlayers() {
             >
               {showScorecard ? "ซ่อนสกอร์การ์ด ▲" : "📋 สกอร์การ์ด ▼"}
             </button>
+            <button data-golf-button="secondary" type="button" disabled={saving || staleCourse}
+              onClick={() => setCalculatorScores({ ...savedScoresRef.current })}
+              className="col-span-2 rounded-xl px-3 py-3 text-sm font-bold">
+              คำนวณเงิน
+            </button>
           </div>
         </section>
 {staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">Course มีการเปลี่ยนแปลงหรือข้อมูลไม่ครบ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button data-golf-button="text" type="button" onClick={refreshScores} className="underline">โหลดข้อมูลล่าสุด</button></div>}
@@ -1019,6 +1026,15 @@ async function saveManagedPlayers() {
     </div>
   </div>
 )}
+        {calculatorScores && !staleCourse && (
+          <RoundGameCalculator
+            players={players.map((player) => ({ id: player.id, name: player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ" }))}
+            holes={holes}
+            scores={calculatorScores}
+            onClose={() => setCalculatorScores(null)}
+          />
+        )}
+
         {showScorecard && (
           <RoundScorecard
             course={round.course_name}
