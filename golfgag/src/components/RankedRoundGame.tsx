@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { isRankSchedule, isTurboHole, parseBaht, parseRankUnit, rankCapAllows, rankedHoleAmounts, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 
+import { formatRoundGameShare } from "@/lib/roundGameShare";
+import { RoundGameShareButton } from "@/components/RoundGameShareButton";
+
 const formatter = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 const signed = (value: number) => (value > 0 ? "+" : "") + formatter.format(value || 0);
 function presets(size: number) {
@@ -34,6 +37,19 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
   const counted = rows.filter(({ status }) => status === "counted");
   const ties = rows.filter(({ status }) => status === "tie").map(({ hole }) => hole);
   const totals = players.map((_, i) => counted.reduce((sum, row) => sum + row.amounts[i], 0));
+  const share = counted.length > 0 ? formatRoundGameShare({
+    mode: "ได้–รอด–เสียรายหลุม",
+    counted: counted.length,
+    holes: holes.length,
+    unit: "หน่วย",
+    totals: players.map(({ name }, i) => ({ name, value: totals[i], satang: capOk ? moneyTotals[i] : undefined })),
+    notes: [
+      ...(turboInRound ? ["เทอร์โบหลุม 9/18 ×2"] : []),
+      ...(ties.length ? [`ไม่นับหลุมที่รอตัดสิน: ${ties.join(", ")}`] : []),
+      ...(rounding.length ? [`ยอดเงินไม่รวมหลุมที่หารสตางค์ไม่ลงตัว: ${rounding.join(", ")}`] : []),
+      ...(!capOk && rate.trim() ? ["ยังไม่แสดงยอดเงิน ให้ตรวจอัตราและเพดานจ่าย"] : []),
+    ],
+  }) : "";
   const input = "mt-1 block w-full min-w-0 rounded-xl border border-gray-300 p-2";
   return (
     <section className="mt-4 space-y-3">
@@ -89,6 +105,7 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
               </span>
             </li>)}
           </ul>}
+        {share && <RoundGameShareButton summary={share} />}
       </>}
     </section>
   );

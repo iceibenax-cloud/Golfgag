@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { dogfightTotals, parseBaht, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 
+import { formatRoundGameShare } from "@/lib/roundGameShare";
+import { RoundGameShareButton } from "@/components/RoundGameShareButton";
 import { RankedRoundGame } from "@/components/RankedRoundGame";
 
 const money = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
@@ -26,6 +28,18 @@ export function RoundGameCalculator({
   const [turbo, setTurbo] = useState(false);
   const satang = parseBaht(rate);
   const { points, counted } = dogfightTotals(activePlayers, holes, scores, { birdieDouble, turbo });
+
+  const dogfightShare = counted > 0 ? formatRoundGameShare({
+    mode: "หมากัด",
+    counted,
+    holes: holes.length,
+    unit: "แต้ม",
+    totals: activePlayers.map(({ name }, i) => ({ name, value: points[i], satang: satang === null ? undefined : satang * points[i] })),
+    notes: [
+      ...(birdieDouble ? ["เบอร์ดี้ ×2"] : []),
+      ...(turbo ? ["เทอร์โบหลุม 9/18 ×2"] : []),
+    ],
+  }) : "";
 
   useEffect(() => {
     const dialog = ref.current;
@@ -92,6 +106,7 @@ export function RoundGameCalculator({
               })}
             </ul>
           )}
+          {dogfightShare && <RoundGameShareButton summary={dogfightShare} />}
         </section>
       )}
     </dialog>
