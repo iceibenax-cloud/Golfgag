@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { isRankSchedule, parseBaht, parseRankUnit, rankCapAllows, rankedHoleAmounts, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
+import { isRankSchedule, isTurboHole, parseBaht, parseRankUnit, rankCapAllows, rankedHoleAmounts, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 
 const formatter = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 const signed = (value: number) => (value > 0 ? "+" : "") + formatter.format(value || 0);
@@ -20,13 +20,15 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
   }
   const [rate, setRate] = useState("");
   const [cap, setCap] = useState("40");
+  const [turbo, setTurbo] = useState(false);
+  const turboInRound = turbo && holes.some(({ number }) => isTurboHole(number));
   const units = entered.map(parseRankUnit);
   const rateSatang = parseBaht(rate);
   const capSatang = parseBaht(cap);
   const valid = isRankSchedule(units);
-  const capOk = valid && rateSatang !== null && capSatang !== null && rankCapAllows(units, rateSatang, capSatang);
-  const rows = valid ? rankedHoleAmounts(players, holes, scores, units) : [];
-  const moneyRows = capOk ? rankedHoleAmounts(players, holes, scores, units, rateSatang) : [];
+  const capOk = valid && rateSatang !== null && capSatang !== null && rankCapAllows(units, rateSatang, capSatang, turboInRound);
+  const rows = valid ? rankedHoleAmounts(players, holes, scores, units, undefined, turboInRound) : [];
+  const moneyRows = capOk ? rankedHoleAmounts(players, holes, scores, units, rateSatang, turboInRound) : [];
   const rounding = moneyRows.filter(({ status }) => status === "rounding").map(({ hole }) => hole);
   const moneyTotals = players.map((_, i) => moneyRows.reduce((sum, row) => sum + (row.status === "counted" ? row.amounts[i] : 0), 0));
   const counted = rows.filter(({ status }) => status === "counted");
@@ -65,6 +67,11 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
           <input className={input} type="text" inputMode="decimal" maxLength={9} value={cap} onChange={(event) => setCap(event.target.value)} />
         </label>
       </div>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+        <input type="checkbox" checked={turbo} onChange={(event) => setTurbo(event.target.checked)} />
+        เทอร์โบหลุม 9/18 ×2
+      </label>
+      {turboInRound && <p className="text-xs text-gray-600">คูณสองเฉพาะยอดรับ–จ่ายของหลุม 9/18 เพดานจ่ายต่อหลุมยังเท่าเดิม</p>}
       {rate && rateSatang === null && <p className="text-sm text-red-800">จำนวนบาทต่อหน่วยไม่ถูกต้อง</p>}
       {capSatang === null && <p className="text-sm text-red-800">กรอกเพดานจ่ายเป็นจำนวนบาท</p>}
       {valid && rateSatang !== null && capSatang !== null && !capOk && <p className="text-sm text-red-800">ยอดเสียตามอันดับเกินเพดานต่อหลุม ปรับบาทต่อหน่วยหรือกติกาก่อนจึงจะแสดงยอดเงิน</p>}

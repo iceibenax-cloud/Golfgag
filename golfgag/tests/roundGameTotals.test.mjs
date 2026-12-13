@@ -83,3 +83,29 @@ test("do not invent a cent when a winning tie cannot split exactly", () => {
   const holes = [{ number: 1, par: 4 }];
   assert.equal(rankedHoleAmounts(players, holes, scores(1, 3, 3, 4, 5), [1, 0, 0, -1], 1)[0].status, "rounding");
 });
+
+test("ranked turbo doubles only holes 9 and 18 and leaves the default off", () => {
+  const two = players.slice(0, 2);
+  const holes = [8, 9, 10, 18].map((number) => ({ number, par: 4 }));
+  const card = Object.assign({}, ...holes.map((hole) => scores(hole.number, 4, 5)));
+  assert.deepEqual(rankedHoleAmounts(two, holes, card, [1,-1]).map((row) => row.amounts), [[1,-1],[1,-1],[1,-1],[1,-1]]);
+  assert.deepEqual(rankedHoleAmounts(two, holes, card, [1,-1], undefined, true).map((row) => row.amounts), [[1,-1],[2,-2],[1,-1],[2,-2]]);
+});
+
+test("a turbo head split and tail playoff remain attributed to the originating hole", () => {
+  const five = [...players, { id: "e", name: "e" }];
+  const holes = [9, 10].map((number) => ({ number, par: 4 }));
+  const card = { "a-9":"3", "b-9":"3", "c-9":"4", "d-9":"5", "e-9":"5", "d-10":"6", "e-10":"4" };
+  assert.deepEqual(rankedHoleAmounts(five, holes, card, [2,1,0,-1,-2], 1000, true), [
+    { hole:9, status:"counted", amounts:[3000,3000,0,-4000,-2000] },
+    { hole:10, status:"incomplete", amounts:[0,0,0,0,0] },
+  ]);
+});
+
+test("turbo respects the same cap, including the exact limit in satang", () => {
+  const config = [2,1,0,-1,-2];
+  assert(rankCapAllows(config, 1000, 4000, true));
+  assert(!rankCapAllows(config, 1001, 4000, true));
+  assert(!rankCapAllows(config, 2000, 4000, true));
+  assert(rankCapAllows(config, 2000, 4000, false));
+});
