@@ -17,12 +17,15 @@ export function RoundGameCalculator({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
+  const help = useId();
+  const [selectedIds, setSelectedIds] = useState(() => new Set(players.map(({ id }) => id)));
+  const activePlayers = players.filter(({ id }) => selectedIds.has(id));
   const [game, setGame] = useState("dogfight");
   const [rate, setRate] = useState("");
   const [birdieDouble, setBirdieDouble] = useState(true);
   const [turbo, setTurbo] = useState(false);
   const satang = parseBaht(rate);
-  const { points, counted } = dogfightTotals(players, holes, scores, { birdieDouble, turbo });
+  const { points, counted } = dogfightTotals(activePlayers, holes, scores, { birdieDouble, turbo });
 
   useEffect(() => {
     const dialog = ref.current;
@@ -37,15 +40,35 @@ export function RoundGameCalculator({
         <button data-golf-button="secondary" type="button" onClick={onClose} className="rounded-xl px-3 py-2 text-sm font-semibold">ปิด</button>
       </div>
       <p className="mt-2 text-sm text-gray-600">ใช้สกอร์ที่บันทึกแล้วเท่านั้น ไม่มีการรับเงินหรือโอนเงิน</p>
-      {players.length >= 2 && <label className="mt-4 block text-sm font-semibold">รูปแบบเกม
+      {players.length >= 2 && <fieldset aria-describedby={help} className="mt-4 min-w-0 rounded-xl border border-green-200 p-3">
+        <legend className="px-1 text-sm font-bold text-green-900">เลือกคนเล่น ({activePlayers.length}/{players.length})</legend>
+        <p id={help} className="mb-2 text-xs text-gray-600">เอาติ๊กออกเฉพาะคนที่ไม่ร่วมเกม สกอร์การ์ดไม่เปลี่ยน</p>
+        <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto">
+          {players.map(({ id, name }) => (
+            <label key={id} className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-green-50 px-2 py-1.5 text-sm">
+              <input className="size-4 shrink-0 accent-green-700" type="checkbox" checked={selectedIds.has(id)} onChange={(event) => {
+                const checked = event.target.checked;
+                setSelectedIds((previous) => {
+                  const next = new Set(previous);
+                  if (checked) next.add(id);
+                  else next.delete(id);
+                  return next;
+                });
+              }} />
+              <span className="min-w-0 break-words">{name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>}
+      {activePlayers.length >= 2 && <label className="mt-4 block text-sm font-semibold">รูปแบบเกม
         <select value={game} onChange={(event) => setGame(event.target.value)} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5">
           <option value="dogfight">หมากัด</option>
           <option value="ranked">ได้–รอด–เสียรายหลุม</option>
         </select>
       </label>}
-      {players.length < 2 ? (
-        <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน</p>
-      ) : game === "ranked" ? <RankedRoundGame players={players} holes={holes} scores={scores} /> : (
+      {activePlayers.length < 2 ? (
+        <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
+      ) : game === "ranked" ? <RankedRoundGame players={activePlayers} holes={holes} scores={scores} /> : (
         <section className="mt-4 space-y-3">
           <h3 className="font-bold text-green-900">หมากัด · ดวลทุกคู่</h3>
           <label className="block text-sm font-semibold">
@@ -59,7 +82,7 @@ export function RoundGameCalculator({
           <p className="text-sm text-gray-700">นับแล้ว {counted}/{holes.length} หลุม เฉพาะหลุมที่ทุกคนมีสกอร์ครบ</p>
           {counted === 0 ? <p className="text-sm text-green-900">ยังไม่มีหลุมที่ทุกคนบันทึกสกอร์ครบ</p> : (
             <ul className="divide-y divide-green-100 rounded-xl bg-green-50 px-3">
-              {players.map((player, index) => {
+              {activePlayers.map((player, index) => {
                 const point = points[index];
                 const sign = point > 0 ? "+" : "";
                 return <li key={player.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm">
