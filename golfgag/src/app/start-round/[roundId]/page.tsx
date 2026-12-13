@@ -1,5 +1,6 @@
 "use client";
 
+import { RoundGameCalculator } from "@/components/RoundGameCalculator";
 import { RoundScorecard } from "@/components/RoundScorecard";
 import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -51,6 +52,7 @@ function CasualScorecardContent() {
   const [copied, setCopied] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showScorecard, setShowScorecard] = useState(false);
+  const [calculatorScores, setCalculatorScores] = useState<Record<string, string> | null>(null);
 
 
   const [showCourseManager, setShowCourseManager] = useState(false);
@@ -505,6 +507,11 @@ function CasualScorecardContent() {
             >
               {showScorecard ? "ซ่อนสกอร์การ์ด ▲" : "📋 สกอร์การ์ด ▼"}
             </button>
+            <button data-golf-button="secondary" type="button" disabled={saving || staleCourse}
+              onClick={() => setCalculatorScores({ ...savedScoresRef.current })}
+              className="col-span-2 rounded-xl px-3 py-3 text-sm font-bold">
+              คำนวณเงิน
+            </button>
           </div>
         </section>
 
@@ -527,6 +534,15 @@ function CasualScorecardContent() {
     </div>
   </div>
 )}
+        {calculatorScores && !staleCourse && (
+          <RoundGameCalculator
+            players={players.map((player) => ({ id: player.id, name: player.player_name }))}
+            holes={holes}
+            scores={calculatorScores}
+            onClose={() => setCalculatorScores(null)}
+          />
+        )}
+
         {showScorecard && (
           <RoundScorecard
             course={round.course_name}
