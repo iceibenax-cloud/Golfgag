@@ -13,7 +13,11 @@ function presets(size: number) {
 
 export function RankedRoundGame({ players, holes, scores }: { players: GamePlayer[]; holes: GameHole[]; scores: GameScores }) {
   const examples = presets(players.length);
-  const [entered, setEntered] = useState(() => examples[0].map(String));
+  const [rulesBySize, setRulesBySize] = useState<Record<number, string[]>>({});
+  const entered = rulesBySize[players.length] ?? examples[0].map(String);
+  function setEntered(next: string[]) {
+    setRulesBySize((previous) => ({ ...previous, [players.length]: next }));
+  }
   const [rate, setRate] = useState("");
   const [cap, setCap] = useState("40");
   const units = entered.map(parseRankUnit);
@@ -31,7 +35,7 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
   const input = "mt-1 block w-full min-w-0 rounded-xl border border-gray-300 p-2";
   return (
     <section className="mt-4 space-y-3">
-      <p className="text-sm text-gray-700">ใช้สกอร์จริงจัดอันดับใหม่ทุกหลุม: บวกคือได้ ลบคือเสีย และ 0 คือรอด</p>
+      <p className="text-sm text-gray-700">ใช้สกอร์จริงจัดอันดับใหม่ทุกหลุม เฉพาะคนที่เลือก บวกคือได้ ลบคือเสีย และ 0 คือรอด</p>
       {examples.length > 1 && <label className="block text-sm font-semibold">เลือกตัวอย่างกติกา
         <select className={input} value={examples.findIndex((example) => example.map(String).join(",") === entered.join(","))} onChange={(event) => {
           const example = examples[Number(event.target.value)];
@@ -47,7 +51,7 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
             อันดับ {index + 1}
             <input className={input} type="text" inputMode="text" maxLength={4} value={value} onChange={(event) => {
               const next = event.target.value;
-              setEntered((current) => current.map((v, i) => i === index ? next : v));
+              setEntered(entered.map((v, i) => i === index ? next : v));
             }} />
           </label>
         ))}
