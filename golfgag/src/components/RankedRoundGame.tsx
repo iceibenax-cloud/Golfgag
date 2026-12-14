@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { groupRankRule, isRankSchedule, isTurboHole, parseBaht, parseRankUnit, MAX_RANK_CAP_SATANG, RANK_UNIT_SATANG, settleGroupRankedRound, settleRankedRound, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
+import { groupRankRule, isRankSchedule, isTurboHole, parseBaht, parseRankUnit, MAX_RANK_CAP_SATANG, MAX_RANK_UNIT_SATANG, settleGroupRankedRound, settleRankedRound, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 import { formatRoundGameShare } from "@/lib/roundGameShare";
 import { RoundGameShareButton } from "@/components/RoundGameShareButton";
 
@@ -18,8 +18,8 @@ function presets(size: number) {
   return [firstLast];
 }
 
-type Rules = { cap_satang: number; can_edit: boolean; player_ids: string[] | null; rank_units: number[] | null; turbo: boolean; revision: number };
-type Draft = { ids: string[]; units: string[]; cap: string; turbo: boolean; revision: number };
+type Rules = { unit_satang: number; cap_satang: number; can_edit: boolean; player_ids: string[] | null; rank_units: number[] | null; turbo: boolean; revision: number };
+type Draft = { unit: string; ids: string[]; units: string[]; cap: string; turbo: boolean; revision: number };
 
 function playerIds(rules: Rules, players: GamePlayer[]) {
   return rules.player_ids ?? players.map(({ id }) => id);
@@ -34,6 +34,7 @@ function makeDraft(rules: Rules, players: GamePlayer[]): Draft {
     ids,
     units: (ids.length === units.length ? units : presets(ids.length)[0] ?? []).map(String),
     cap: String(rules.cap_satang / 100),
+    unit: String(rules.unit_satang / 100),
     turbo: rules.turbo,
     revision: rules.revision,
   };
@@ -60,7 +61,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
       if (loading) return;
       loading = true;
       try {
-        const { data, error } = await supabase.rpc("get_ranked_round_rules", { p_round_id: roundId, p_scope: scope }).single<Rules>();
+        const { data, error } = await supabase.rpc("get_ranked_round_terms", { p_round_id: roundId, p_scope: scope }).single<Rules>();
         if (!active) return;
         if (error || !data) throw error ?? new Error("Missing ranked round");
         setRules((previous) => !previous || data.revision >= previous.revision ? data : previous);
@@ -98,7 +99,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
   const validSaved = savedPlayers.length === ids.length && ids.length <= 32 && isRankSchedule(savedUnits);
   const turbo = rules.turbo && holes.some(({ number }) => isTurboHole(number));
   const fixedRound = !!groupRankRule(ids.length);
-  const options = { turbo, capSatang: rules.cap_satang };
+  const options = { turbo, capSatang: rules.cap_satang, unitSatang: rules.unit_satang };
   const rows = !validSaved ? [] : fixedRound
     ? settleGroupRankedRound(savedPlayers, holes, scores, options)
     : settleRankedRound(savedPlayers, holes, scores, savedUnits, options);
@@ -122,16 +123,18 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
     counted: settled.length,
     holes: holes.length,
     unit: "หน่วย",
-    totals: savedPlayers.map(({ name }, i) => ({ name, value: totals[i] / RANK_UNIT_SATANG, satang: totals[i] })),
-    notes: [...(turbo ? ["เทอร์โบหลุม 9/18 ×2"] : []), ...notes],
+    totals: savedPlayers.map(({ name }, i) => ({ name, value: totals[i] / rules.unit_satang, satang: totals[i] })),
+    notes: [`หน่วยละ ${formatter.format(rules.unit_satang / 100)} บาท`, ...(turbo ? ["เทอร์โบหลุม 9/18 ×2"] : []), ...notes],
   }) : "";
 
   const current = draft ?? makeDraft(rules, players);
   const fixedDraft = groupRankRule(current.ids.length);
   const entered = fixedDraft ? [...fixedDraft] : current.units.map(parseRankUnit);
   const cap = parseBaht(current.cap);
+  const rate = parseBaht(current.unit);
+  const validRate = rate !== null && rate >= 1 && rate <= MAX_RANK_UNIT_SATANG;
   const validCap = cap !== null && cap <= MAX_RANK_CAP_SATANG;
-  const validDraft = validCap && current.ids.length <= 32 && current.ids.length === entered.length
+  const validDraft = validRate && validCap && current.ids.length <= 32 && current.ids.length === entered.length
     && current.ids.every((id) => players.some((p) => p.id === id)) && isRankSchedule(entered);
 
   function togglePlayer(id: string, include: boolean) {
@@ -144,9 +147,9 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
     setSaving(true);
     setNotice("");
     try {
-      const { data, error } = await supabase.rpc("set_ranked_round_rules", {
+      const { data, error } = await supabase.rpc("set_ranked_round_terms", {
         p_round_id: roundId, p_scope: scope, p_cap_satang: cap, p_player_ids: current.ids,
-        p_rank_units: entered, p_turbo: current.turbo, p_expected_revision: current.revision,
+        p_rank_units: entered, p_turbo: current.turbo, p_expected_revision: current.revision, p_unit_satang: rate,
       });
       if (error?.code === "40001") {
         setNotice("มีคนบันทึกกติกาจากอีกเครื่องแล้ว กดอัปเดตกติกาก่อนแก้ใหม่");
@@ -154,7 +157,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
       }
       if (error || typeof data !== "number") throw error ?? new Error("Rules save did not confirm");
       setRules((previous) => previous && previous.revision > data ? previous
-        : { ...rules, cap_satang: cap, player_ids: current.ids, rank_units: entered, turbo: current.turbo, revision: data });
+        : { ...rules, cap_satang: cap, unit_satang: rate, player_ids: current.ids, rank_units: entered, turbo: current.turbo, revision: data });
       setDraft(null);
       setNotice("บันทึกกติกาของรอบแล้ว");
     } catch {
@@ -174,14 +177,26 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
       </div>
       <div className="space-y-1 rounded-xl bg-green-50 p-3 text-sm">
         <p>คนเล่น: {savedPlayers.map(({ name }) => name).join(", ") || "ยังไม่มี"}</p>
-        <p>อันดับ: {savedUnits.map(signed).join(" / ")} · หน่วยละ 20 บาท</p>
+        <p>อันดับ: {savedUnits.map(signed).join(" / ")}</p>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <p>หน่วยละ {formatter.format(rules.unit_satang / 100)} บาท</p>
+          {rules.can_edit && <button data-golf-button="text" type="button" disabled={saving}
+            onClick={() => setDraft((previous) => previous ?? makeDraft(rules, players))}
+            className="min-h-10 px-1 text-sm font-semibold underline">ตั้งราคา</button>}
+        </div>
         <p>เพดาน {formatter.format(rules.cap_satang / 100)} บาท/คน/หลุม · เทอร์โบ 9/18 {rules.turbo ? "เปิด" : "ปิด"}</p>
         <p className="text-xs text-gray-600">{rules.player_ids ? "ใช้ค่าที่คนสร้างรอบบันทึก" : "ใช้ค่าเริ่มต้นของรอบจนกว่าคนสร้างจะบันทึก"}</p>
       </div>
       {rules.can_edit && <details open={draft ? true : undefined} className="space-y-3 rounded-xl border border-green-200 p-3">
         <summary className="cursor-pointer text-sm font-bold text-green-900">แก้กติกาของรอบ</summary>
         <fieldset disabled={saving} className="space-y-2">
-          <legend className="text-sm font-semibold">เลือกคนเล่น ({current.ids.length})</legend>
+          <legend className="sr-only">ค่าที่ใช้คำนวณทั้งรอบ</legend>
+          <label className="block text-sm font-semibold">บาทต่อหน่วย
+            <input className={input} type="text" inputMode="decimal" maxLength={7} value={current.unit}
+              onChange={(event) => setDraft({ ...current, unit: event.target.value })} />
+          </label>
+          {draft && !validRate && <p className="text-xs text-red-800">ใส่ราคาตั้งแต่ 0.01 ถึง 1,000 บาทต่อหน่วย</p>}
+          <p className="text-sm font-semibold">เลือกคนเล่น ({current.ids.length})</p>
           <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto">
             {players.map(({ id, name }) => <label key={id} className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg bg-green-50 px-2 text-sm">
               <input type="checkbox" checked={current.ids.includes(id)} onChange={(event) => togglePlayer(id, event.target.checked)} />
@@ -204,7 +219,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
             <input type="checkbox" checked={current.turbo} onChange={(event) => setDraft({ ...current, turbo: event.target.checked })} />
             เทอร์โบหลุม 9/18 ×2
           </label>
-          {draft && !validDraft && <p className="text-xs text-red-800">เลือก 2–32 คน ตรวจเพดานและตั้งให้หน่วยรับรวมเท่ากับหน่วยจ่ายรวม</p>}
+          {draft && validRate && !validDraft && <p className="text-xs text-red-800">เลือก 2–32 คน ตรวจเพดานและตั้งให้หน่วยรับรวมเท่ากับหน่วยจ่ายรวม</p>}
           {draft && <p className="text-xs text-green-900">ยอดด้านล่างยังใช้กติกาที่บันทึกไว้</p>}
           <button data-golf-button="primary" type="button" disabled={!draft || !validDraft || saving} onClick={save}
             className="min-h-10 rounded-xl px-3 py-2 text-sm font-semibold">บันทึกกติกาของรอบ</button>
@@ -226,7 +241,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
             {savedPlayers.map(({ id, name }, i) => <li key={id} className="flex flex-wrap justify-between gap-x-3 py-2 text-sm">
               <span className="min-w-0 break-words">{name}</span>
               <span className={totals[i] < 0 ? "font-semibold text-red-800" : "font-semibold text-green-900"}>
-                {signed(totals[i] / RANK_UNIT_SATANG)} หน่วย · {signed(totals[i] / 100)} บาท
+                {signed(totals[i] / rules.unit_satang)} หน่วย · {signed(totals[i] / 100)} บาท
               </span>
             </li>)}
           </ul>
