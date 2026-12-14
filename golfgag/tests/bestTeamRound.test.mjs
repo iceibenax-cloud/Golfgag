@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { settleBestTeamRound } from "../src/lib/bestTeamRound.ts";
+
+const hole = { number: 1, par: 4 };
+function inputs(cards, number = 1) {
+  const scores = {};
+  const teams = cards.map((team, i) => team.map((n,j) => {
+    const id = i + "_" + j;
+    if (n !== null) scores[id + "-" + number] = String(n);
+    return id;
+  }));
+  return { teams, scores };
+}
+
+function row(cards, best = 1, payout = 0, unitSatang = 2000, par = 4) {
+  const { teams, scores } = inputs(cards);
+  return settleBestTeamRound(teams, [{...hole, par}], scores, { best,payout,unitSatang })[0];
+}
+
+test("Best 1, 2 and 3 compare corresponding best positions across all three team pairs", () => {
+  const cards = [[4,8,9],[5,6,7],[6,7,8]];
+  assert.deepEqual(row(cards,1).points,[2,1,0]);
+  assert.deepEqual(row(cards,2).points,[2,3,1]);
+  assert.deepEqual(row(cards,3).points,[2,5,2]);
+  assert.deepEqual(row([[9,4,8],[7,6,5],[8,6,7]],3), row(cards,3));
+});
+
+test("team order is based on weighted wins; birdie 2, eagle 3, HIO 10 on any par without stacking", () => {
+  assert.deepEqual(row([[3],[4],[5]]).points,[4,1,0]);
+  assert.deepEqual(row([[2],[3],[4]]).points,[6,2,0]);
+  assert.deepEqual(row([[1],[2],[3]],1,0,2000,3).points,[20,2,0]);
+  assert.deepEqual(row([[1],[2],[3]]).points,[20,3,0]);
+  assert.deepEqual(row([[1],[1],[2]]).points,[10,10,0]);
+  assert.deepEqual(row([[3,7],[4,5],[4,6]],2).points,[4,2,1]);
+});
+
+test("all payout choices assign units each hole independently; money is optional", () => {
+  const cards=[[4],[5],[6]];
+  assert.deepEqual(row(cards,1,0).satang,[2000,0,-2000]);
+  assert.deepEqual(row(cards,1,1).satang,[4000,-2000,-2000]);
+  assert.deepEqual(row(cards,1,2).satang,[4000,-1000,-3000]);
+  assert.equal(row(cards,1,2,null).satang,null);
+  const {teams,scores}=inputs(cards);
+  const round=settleBestTeamRound(teams,[{number:2,par:4},hole],{...scores,...inputs([[6],[4],[5]],2).scores},{best:1,payout:2,unitSatang:3000});
+  assert.deepEqual(round.map(r=>r.satang),[[6000,-1500,-4500],[-4500,6000,-1500]]);
+});
+
+test("ranking ties share ranking slots; all equal voids; no recalculation with incomplete scores", () => {
+  assert.deepEqual(row([[4],[4],[5]],1,2).units,[0.75,0.75,-1.5]);
+  assert.deepEqual(row([[4],[5],[5]],1,2).units,[2,-1,-1]);
+  assert.deepEqual(row([[4],[4],[5]],1,2,1001).satang,[750,750,-1500]);
+  assert.equal(row([[4],[4],[4]],1,2).status,"void");
+  assert.equal(row([[4,5],[4,null],[5,6]]).status,"incomplete");
+});
+
+test("no duplicate players, unequal teams, excess Best slots or invalid currencies", () => {
+  const {teams,scores}=inputs([[4],[5],[6]]);
+  for (const [roster,best,rate] of [[teams,2,2000],[[teams[0],teams[0],teams[1]],1,2000],[teams.slice(0,2),1,2000],[teams,1,NaN],[teams,1,-1]]) {
+    assert.deepEqual(settleBestTeamRound(roster,[hole],scores,{best,payout:0,unitSatang:rate}),[]);
+  }
+});
+
+test("every three-team score combination keeps satang balanced and treats tied teams equally", () => {
+  for(let a=1;a<=7;a++) for(let b=1;b<=7;b++) for(let c=1;c<=7;c++) for(let payout=0;payout<3;payout++) {
+    const d=row([[a],[b],[c]],1,payout,2001);
+    assert.equal(d.units.reduce((a,b)=>a+b),0);
+    assert.equal(d.satang.reduce((a,b)=>a+b),0);
+    assert.ok(d.satang.every(Number.isSafeInteger));
+    for(let i=0;i<3;i++) for(let j=i+1;j<3;j++) if(d.points[i]===d.points[j]) assert.equal(d.satang[i],d.satang[j]);
+  }
+});
