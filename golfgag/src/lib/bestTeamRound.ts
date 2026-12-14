@@ -10,12 +10,15 @@ export type Best = 1 | 2 | 3;
 export type BestTeam = 0 | 1 | 2;
 export type BestPayout = 0 | 1 | 2;
 
+type BestPair = { left: string; right: string; units: number };
+
 type Row = {
   hole: number;
   status: "incomplete" | "void" | "settled";
   points: number[];
   units: number[];
   satang: number[] | null;
+  pairs: BestPair[];
 };
 
 function winPoints(strokes: number, par: number) {
@@ -43,11 +46,12 @@ export function settleBestTeamRound(
   teams: ReadonlyArray<readonly string[]>,
   holes: readonly GameHole[],
   scores: GameScores,
-  { best, payout, unitSatang }: { best: Best; payout: BestPayout; unitSatang: number | null },
+  { best, payout, unitSatang, settlement = "hole" }: { best: Best; payout: BestPayout; unitSatang: number | null; settlement?: "hole" | "person" },
 ): Row[] {
   const ids = teams.flat();
-  const schedule = BEST_PAYOUTS[payout]?.halves;
-  if (teams.length !== 3 || ![1, 2, 3].includes(best) || !schedule ||
+  const n = teams.length;
+  const schedule: readonly number[] | undefined = n === 2 ? [2, -2] : BEST_PAYOUTS[payout]?.halves;
+  if ((n !== 2 && n !== 3) || ![1, 2, 3].includes(best) || !schedule ||
     teams.some((team) => team.length !== teams[0].length || team.length < best) ||
     ids.some((id) => !id) || new Set(ids).size !== ids.length ||
     (unitSatang !== null && (!Number.isSafeInteger(unitSatang) || unitSatang <= 0 || unitSatang > 99_999_999))) return [];
@@ -55,26 +59,36 @@ export function settleBestTeamRound(
     const strokes = teams.map((team) => team.map((id) => {
       const raw = scores[id + "-" + number] ?? "";
       const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
-      return Number.isSafeInteger(n) && n > 0 ? n : NaN;
+      return { id, strokes: Number.isSafeInteger(n) && n > 0 ? n : NaN };
     }));
-    const points = [0,0,0];
-    const quarters = [0,0,0];
+    const points = teams.map(() => 0);
+    const quarters = teams.map(() => 0);
+    const pairs: BestPair[] = [];
     const row = (status: Row["status"]): Row => ({
-      hole: number, status, points, units: quarters.map((q) => q / 4),
+      hole: number, status, points, pairs, units: quarters.map((q) => q / 4 || 0),
       satang: unitSatang === null ? null : roundTransfers(quarters, unitSatang),
     });
-    if (strokes.some((team) => team.some((n) => !Number.isFinite(n)))) return row("incomplete");
-    strokes.forEach((team) => team.sort((a,b) => a-b));
-    for (let a=0; a<3; a++) for (let b=a+1; b<3; b++) for (let r=0; r<best; r++) {
+    if (strokes.some((team) => team.some(({ strokes }) => !Number.isFinite(strokes)))) return row("incomplete");
+    strokes.forEach((team) => team.sort((a,b) => a.strokes-b.strokes));
+    for (let a=0; a<n; a++) for (let b=a+1; b<n; b++) for (let r=0; r<best; r++) {
       const left = strokes[a][r], right = strokes[b][r];
-      if (left < right) points[a] += winPoints(left, par);
-      if (right < left) points[b] += winPoints(right, par);
+      const signed = left.strokes < right.strokes ? winPoints(left.strokes, par)
+        : right.strokes < left.strokes ? -winPoints(right.strokes, par) : 0;
+      if (signed > 0) points[a] += signed;
+      if (signed < 0) points[b] -= signed;
+      if (n === 2 && settlement === "person") pairs.push({ left: left.id, right: right.id, units: signed });
+    }
+    if (n === 2 && settlement === "person") {
+      const net = pairs.reduce((sum, pair) => sum + pair.units, 0);
+      quarters[0] = net * 4;
+      quarters[1] = -net * 4;
+      return row(pairs.some(({ units }) => units !== 0) ? "settled" : "void");
     }
     if (points.every((p) => p === points[0])) return row("void");
-    const order = [0,1,2].sort((a,b) => points[b]-points[a]);
-    for (let start=0; start<3;) {
+    const order = points.map((_,i) => i).sort((a,b) => points[b]-points[a]);
+    for (let start=0; start<n;) {
       let stop=start+1;
-      while (stop<3 && points[order[stop]] === points[order[start]]) stop++;
+      while (stop<n && points[order[stop]] === points[order[start]]) stop++;
       const halves = schedule.slice(start,stop).reduce<number>((a,b) => a+b,0);
       for (let r=start; r<stop; r++) quarters[order[r]] = halves * (2 / (stop-start));
       start=stop;

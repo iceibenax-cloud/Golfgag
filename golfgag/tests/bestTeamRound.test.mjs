@@ -56,7 +56,7 @@ test("ranking ties share ranking slots; all equal voids; no recalculation with i
 
 test("no duplicate players, unequal teams, excess Best slots or invalid currencies", () => {
   const {teams,scores}=inputs([[4],[5],[6]]);
-  for (const [roster,best,rate] of [[teams,2,2000],[[teams[0],teams[0],teams[1]],1,2000],[teams.slice(0,2),1,2000],[teams,1,NaN],[teams,1,-1]]) {
+  for (const [roster,best,rate] of [[teams,2,2000],[[teams[0],teams[0],teams[1]],1,2000],[teams.slice(0,1),1,2000],[teams,1,NaN],[teams,1,-1]]) {
     assert.deepEqual(settleBestTeamRound(roster,[hole],scores,{best,payout:0,unitSatang:rate}),[]);
   }
 });
@@ -69,4 +69,33 @@ test("every three-team score combination keeps satang balanced and treats tied t
     assert.ok(d.satang.every(Number.isSafeInteger));
     for(let i=0;i<3;i++) for(let j=i+1;j<3;j++) if(d.points[i]===d.points[j]) assert.equal(d.satang[i],d.satang[j]);
   }
+});
+
+test("two teams compare Best 1/2/3 head-to-head and settle each hole at +1/-1", () => {
+  const cards = [[3,5,9], [4,5,6]];
+  assert.deepEqual(row(cards,1).points,[2,0]);
+  assert.deepEqual(row(cards,2).points,[2,0]);
+  assert.deepEqual(row(cards,3).points,[2,1]);
+  assert.deepEqual(row(cards,3,2,2530).satang,[2530,-2530]);
+  assert.deepEqual(row([[4,8],[5,6]],2).points,[1,1]);
+  assert.equal(row([[4,8],[5,6]],2).status,"void");
+  assert.deepEqual(row([[4,8],[5,6]],2).satang,[0,0]);
+  assert.deepEqual(row([[2],[1]],1).points,[0,10]);
+  assert.deepEqual(row([[2],[1]],1).satang,[-2000,2000]);
+  assert.equal(row([[3,null],[4,5]],1).status,"incomplete");
+});
+
+test("person settlement applies each win multiplier to the two paired players, not the hole", () => {
+  const {teams,scores}=inputs([[1,5,7],[3,4,7]]);
+  const [match]=settleBestTeamRound(teams,[hole],scores,{best:3,payout:0,unitSatang:3000,settlement:"person"});
+  assert.deepEqual(match.pairs,[{left:"0_0",right:"1_0",units:10},{left:"0_1",right:"1_1",units:-1},{left:"0_2",right:"1_2",units:0}]);
+  assert.deepEqual(match.units,[9,-9]);
+  assert.deepEqual(match.satang,[27000,-27000]);
+  const {teams: tiedTeams,scores: tiedScores}=inputs([[4,8],[5,6]]);
+  const opts={best:2,payout:0,unitSatang:2000};
+  assert.equal(settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"person"})[0].status,"settled");
+  assert.equal(settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"hole"})[0].status,"void");
+  const even=settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"person"})[0];
+  assert.deepEqual(even.units,[0,0]);
+  assert.deepEqual(even.pairs.map((x)=>x.units),[1,-1]);
 });
