@@ -52,7 +52,8 @@ test("the higher multiplier funds proportional losses and always respects the pe
   assert.deepEqual(baht(row),[96,24,0,-40,-80]);
   const card = {...score(9,[2,3,3,3,4]),...score(10,[null,7,6,8,null])};
   assert.deepEqual(baht(settle([hole(9,3),hole(10)],card,{turbo:true})[0]),[80,0,80,-80,-80]);
-  assert.deepEqual(settle([hole(9)],card,{capSatang:8001}),[]);
+  assert.deepEqual(baht(settle([hole(9)],score(9,[2,6]),{turbo:true,capSatang:12000},[1,-1],players.slice(0,2))[0]),[120,-120]);
+  assert.deepEqual(settle([hole(9)],card,{capSatang:100000000}),[]);
 });
 test("existing non-special tail comparisons keep the original hole and only use tied players", () => {
   const card = {...score(8,[4,5,6,7,7]),...score(9,[null,null,null,5,6])};

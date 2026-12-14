@@ -1027,7 +1027,7 @@ async function saveManagedPlayers() {
   </div>
 )}
         {calculatorScores && !staleCourse && (
-          <RoundGameCalculator
+          <RoundGameCalculator key={round.id} roundId={round.id} scope="group"
             players={players.map((player) => ({ id: player.id, name: player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ" }))}
             holes={holes}
             scores={calculatorScores}

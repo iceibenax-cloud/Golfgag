@@ -137,6 +137,7 @@ export function rankCapAllows(rankUnits: readonly number[], satangPerUnit: numbe
 
 export const RANK_UNIT_SATANG = 2_000;
 export const RANK_CAP_SATANG = 8_000;
+export const MAX_RANK_CAP_SATANG = 99_999_999;
 
 type RankedSettlement = {
   hole: number;
@@ -202,7 +203,7 @@ export function settleRankedRound(
   { turbo = false, capSatang = RANK_CAP_SATANG }: { turbo?: boolean; capSatang?: number } = {},
 ): RankedSettlement[] {
   if (rankAmounts.length !== players.length || !isRankSchedule(rankAmounts) ||
-    !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > RANK_CAP_SATANG) return [];
+    !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > MAX_RANK_CAP_SATANG) return [];
   const ordered = [...holes].sort((a, b) => a.number - b.number);
   const strokes = ordered.map(({ number }) => players.map(({ id }) => {
     const raw = scores[`${id}-${number}`] ?? "";
