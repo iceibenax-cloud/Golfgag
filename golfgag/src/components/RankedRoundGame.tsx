@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { isRankSchedule, isTurboHole, parseBaht, parseRankUnit, MAX_RANK_CAP_SATANG, RANK_UNIT_SATANG, settleRankedRound, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
+import { groupRankRule, isRankSchedule, isTurboHole, parseBaht, parseRankUnit, MAX_RANK_CAP_SATANG, RANK_UNIT_SATANG, settleGroupRankedRound, settleRankedRound, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 import { formatRoundGameShare } from "@/lib/roundGameShare";
 import { RoundGameShareButton } from "@/components/RoundGameShareButton";
 
@@ -13,9 +13,8 @@ const input = "mt-1 block w-full min-w-0 rounded-xl border border-gray-300 p-2";
 function presets(size: number) {
   if (size < 2) return [];
   const firstLast = Array.from({ length: size }, (_, i) => i === 0 ? 1 : i === size - 1 ? -1 : 0);
-  if (size === 4) return [[1, 1, -1, -1], firstLast];
-  if (size === 5) return [[2, 1, 0, -1, -2], [1, 1, 0, -1, -1], firstLast];
-  if (size === 6) return [firstLast, [2, 1, 0, 0, -1, -2]];
+  const fixed = groupRankRule(size);
+  if (fixed) return [[...fixed]];
   return [firstLast];
 }
 
@@ -26,7 +25,7 @@ function playerIds(rules: Rules, players: GamePlayer[]) {
   return rules.player_ids ?? players.map(({ id }) => id);
 }
 function ruleUnits(rules: Rules, size: number) {
-  return rules.rank_units ?? presets(size)[0] ?? [];
+  return groupRankRule(size) ?? rules.rank_units ?? presets(size)[0] ?? [];
 }
 function makeDraft(rules: Rules, players: GamePlayer[]): Draft {
   const ids = playerIds(rules, players).filter((id) => players.some((p) => p.id === id));
@@ -98,7 +97,11 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
   const savedUnits = ruleUnits(rules, ids.length);
   const validSaved = savedPlayers.length === ids.length && ids.length <= 32 && isRankSchedule(savedUnits);
   const turbo = rules.turbo && holes.some(({ number }) => isTurboHole(number));
-  const rows = validSaved ? settleRankedRound(savedPlayers, holes, scores, savedUnits, { turbo, capSatang: rules.cap_satang }) : [];
+  const fixedRound = !!groupRankRule(ids.length);
+  const options = { turbo, capSatang: rules.cap_satang };
+  const rows = !validSaved ? [] : fixedRound
+    ? settleGroupRankedRound(savedPlayers, holes, scores, options)
+    : settleRankedRound(savedPlayers, holes, scores, savedUnits, options);
   const settled = rows.filter(({ status }) => status === "counted" || status === "partial");
   const holesWith = (test: (row: typeof rows[number]) => boolean) => rows.filter(test).map(({ hole }) => hole).join(", ");
   const pending = holesWith(({ status }) => status === "partial" || status === "tie");
@@ -111,7 +114,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
   const notes = [
     ...(pending ? [`หลุมที่ยังมียอดรอตัดสิน: ${pending}`] : []),
     ...(voided ? [`ยกหลุมที่เสมอทุกคน: ${voided}`] : []),
-    ...(rounded ? [`ลดกองลงเป็นสตางค์ที่แบ่งเท่ากันได้: ${rounded}`] : []),
+    ...(rounded ? [`ปัดเศษสตางค์เพื่อแบ่งยอด: ${rounded}`] : []),
     ...(capped ? [`จำกัดยอดตามเพดานจ่ายที่หลุม: ${capped}`] : []),
   ];
   const share = settled.length > 0 ? formatRoundGameShare({
@@ -124,8 +127,8 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
   }) : "";
 
   const current = draft ?? makeDraft(rules, players);
-  const examples = presets(current.ids.length);
-  const entered = current.units.map(parseRankUnit);
+  const fixedDraft = groupRankRule(current.ids.length);
+  const entered = fixedDraft ? [...fixedDraft] : current.units.map(parseRankUnit);
   const cap = parseBaht(current.cap);
   const validCap = cap !== null && cap <= MAX_RANK_CAP_SATANG;
   const validDraft = validCap && current.ids.length <= 32 && current.ids.length === entered.length
@@ -186,20 +189,13 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
             </label>)}
           </div>
           <p className="text-xs text-gray-600">เปลี่ยนจำนวนคนแล้วจะใช้ตารางเริ่มต้นของจำนวนนั้น</p>
-          {examples.length > 1 && <label className="block text-sm font-semibold">เลือกตัวอย่างกติกา
-            <select className={input} value={examples.findIndex((example) => example.map(String).join(",") === current.units.join(","))}
-              onChange={(event) => setDraft({ ...current, units: examples[Number(event.target.value)].map(String) })}>
-              <option value={-1} disabled>กำหนดเอง</option>
-              {examples.map((example, i) => <option key={i} value={i}>{example.map(signed).join(" / ")}</option>)}
-            </select>
-          </label>}
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {fixedDraft ? <p className="text-sm">อันดับ: {fixedDraft.map(signed).join(" / ")} (ตามจำนวนคนเล่น)</p> : <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {current.units.map((value, i) => <label key={i} className="min-w-0 text-sm font-semibold">
               อันดับ {i + 1}
               <input className={input} type="text" maxLength={4} value={value}
                 onChange={(event) => setDraft({ ...current, units: current.units.map((v, j) => j === i ? event.target.value : v) })} />
             </label>)}
-          </div>
+          </div>}
           <label className="block text-sm font-semibold">ตั้งเพดานของรอบ (บาท)
             <input className={input} type="text" inputMode="decimal" maxLength={9} value={current.cap}
               onChange={(event) => setDraft({ ...current, cap: event.target.value })} />
@@ -216,8 +212,13 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
       </details>}
       {notice && <p role="status" className="text-sm text-gray-700">{notice}</p>}
       {!validSaved ? <p className="text-sm text-amber-800">รายชื่อในรอบไม่ตรงกับกติกา ให้คนสร้างเลือกคนเล่นและบันทึกอีกครั้ง</p> : <>
-        <p className="text-xs text-gray-600">เบอร์ดี้ ×2 · อีเกิล ×3 · เสมอทุกคนยกหลุม</p>
-        <p className="text-xs text-gray-600">หัวเสมอแบ่งยอดรับ ท้ายเสมอหารยอดจ่าย เคส 5 คนที่กลางเสมอ 3 คนยังวัดหลุมถัดไป</p>
+        {fixedRound ? <>
+          <p className="text-xs text-gray-600">เบอร์ดี้รับเพิ่ม 1 หน่วยต่อคนจากคนที่ไม่ได้เบอร์ดี้หรืออีเกิล · อีเกิลรับเพิ่มสูงสุดคนละ 2 หน่วย · เทอร์โบคูณทั้งยอดปกติและโบนัส</p>
+          <p className="text-xs text-gray-600">เสมอทั้งก๊วนยกหลุม · คนทำแต้มพิเศษเท่ากันไม่จ่ายโบนัสให้กัน · เพดานคิดจากยอดจ่ายรวมของแต่ละคนก่อนหักยอดรับ</p>
+        </> : <>
+          <p className="text-xs text-gray-600">เบอร์ดี้ ×2 · อีเกิล ×3 · เสมอทุกคนยกหลุม</p>
+          <p className="text-xs text-gray-600">หัวเสมอแบ่งยอดรับ ท้ายเสมอหารยอดจ่าย</p>
+        </>}
         <p className="text-sm text-gray-700">นับยอดแล้ว {settled.length}/{holes.length} หลุม</p>
         {notes.map((note) => <p key={note} className="text-sm text-amber-800">{note}</p>)}
         {settled.length > 0 && <>
