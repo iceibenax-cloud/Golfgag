@@ -80,3 +80,46 @@ test("exhaustive five-player score combinations are zero-sum and Never exceed th
     }
   }
 });
+
+test("all equal voids the hole for three through six players", () => {
+  for (const size of [3,4,5,6]) {
+    const people = Array.from({length:size},(_, i) => ({ id: String(i), name: String(i) }));
+    const ranks = people.map((_,i) => i===0 ? 1 : i===size-1 ? -1 : 0);
+    const card = Object.fromEntries(people.map(({id}) => [id+"-1","4"]));
+    const [result] = settle([hole(1)],card,{},ranks,people);
+    assert.equal(result.status,"void");
+    assert.deepEqual(baht(result),people.map(()=>0));
+  }
+});
+
+test("four-player tie across the paid and receiving ranks nets to zero", () => {
+  const [result] = settle([hole(1)],score(1,[4,5,5,6]),{},[1,1,-1,-1],players.slice(0,4));
+  assert.deepEqual(baht(result),[20,0,0,-20]);
+});
+
+test("a sole five-player winner receives their 40; four tied trailers split the loss", () => {
+  assert.deepEqual(baht(settle([hole(1)],score(1,[4,5,5,5,5]))[0]),[40,-10,-10,-10,-10]);
+});
+
+test("six-player tied winners share the greatest divisible pot without favoritism", () => {
+  const six = [...players,{id:"f",name:"f"}];
+  const cards = {...score(1,[4,4,4,5,6]),"f-1":"7"};
+  const [row] = settle([hole(1)],cards,{},[1,0,0,0,0,-1],six);
+  assert.equal(row.rounded,true);
+  assert.deepEqual(row.amounts,[666,666,666,0,0,-1998]);
+});
+
+test("six-player combinations always balance after multipliers and caps regardless of roster order", () => {
+  const six = [...players,{id:"f",name:"f"}];
+  const config = [2,1,0,0,-1,-2];
+  for(let code=0;code<4096;code++) {
+    const card=Object.fromEntries(six.map(({id},i)=>[id+"-9",String(2+(code>>(i*2)&3))]));
+    const options={turbo:true,capSatang:code%2===0?8000:3901};
+    const [row]=settle([hole(9)],card,options,config,six);
+    assert(row.amounts.every(x=>Number.isInteger(x)&&x>=-options.capSatang));
+    assert.equal(row.amounts.reduce((a,b)=>a+b,0),0);
+    assert.equal(row.status==="incomplete",false);
+    const [other]=settle([hole(9)],card,options,config,[...six].reverse());
+    assert.deepEqual(other.amounts,[...row.amounts].reverse());
+  }
+});

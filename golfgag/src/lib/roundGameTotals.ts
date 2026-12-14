@@ -145,6 +145,7 @@ type RankedSettlement = {
   status: RankHoleResult["status"] | "partial" | "void";
   amounts: number[];
   capped: boolean;
+  rounded?: boolean;
 };
 
 // Allocate an integer satang pot proportionally, keeping players with equal
@@ -153,18 +154,21 @@ function splitPot(weights: readonly number[], pot: number): number[] | null {
   if (!pot) return weights.map(() => 0);
   const total = weights.reduce((a, b) => a + b, 0);
   if (!total) return null;
-  const base = weights.map((weight) => Math.floor(weight * pot / total));
+  const exactTotal = BigInt(total);
+  const numerator = (weight: number) => BigInt(weight) * BigInt(pot);
+  const residue = (weight: number) => Number(numerator(weight) % exactTotal);
+  const base = weights.map((weight) => Number(numerator(weight) / exactTotal));
   const remainder = pot - base.reduce((a, b) => a + b, 0);
   if (!remainder) return base;
   const grouped = new Map<number, number[]>();
   weights.forEach((weight, i) => {
-    if (weight > 0 && (weight * pot) % total !== 0) {
+    if (weight > 0 && residue(weight) !== 0) {
       const ids = grouped.get(weight) ?? [];
       ids.push(i);
       grouped.set(weight, ids);
     }
   });
-  const groups = [...grouped.entries()].sort(([a], [b]) => ((b * pot) % total) - ((a * pot) % total));
+  const groups = [...grouped.entries()].sort(([a], [b]) => residue(b) - residue(a) || b - a);
   const paths = new Map<number, number[]>([[0, []]]);
   for (const [, ids] of groups) {
     for (const [n, chosen] of [...paths]) {
@@ -178,19 +182,19 @@ function splitPot(weights: readonly number[], pot: number): number[] | null {
   return base;
 }
 
-function cappedRankPot(base: readonly number[], multipliers: readonly number[], cap: number) {
+function cappedRankPot(base: readonly number[], multipliers: readonly number[], cap: number, scale = 1) {
   const wanted = base.map((value, i) => Math.max(0, value) * multipliers[i]);
   const shares = base.map((value) => Math.max(0, -value));
-  const desired = wanted.reduce((a, b) => a + b, 0);
+  const desired = Math.floor(wanted.reduce((a, b) => a + b, 0) / scale);
   const totalShares = shares.reduce((a, b) => a + b, 0);
   const maxShare = Math.max(...shares, 0);
   if (!maxShare || !desired) return { amounts: base.map(() => 0), capped: false };
-  const ceiling = Math.min(desired, Math.floor(cap * totalShares / maxShare));
+  const ceiling = Math.min(desired, Number(BigInt(cap) * BigInt(totalShares) / BigInt(maxShare)));
   for (let pot = ceiling; pot >= 0; pot--) {
     const receive = splitPot(wanted, pot);
     const pay = splitPot(shares, pot);
     if (receive && pay && pay.every((p) => p <= cap)) {
-      return { amounts: receive.map((r, i) => r - pay[i]), capped: ceiling < desired };
+      return { amounts: receive.map((r, i) => r - pay[i]), capped: ceiling < desired, ...(pot < ceiling ? { rounded: true } : {}) };
     }
   }
   return { amounts: base.map(() => 0), capped: ceiling < desired };
@@ -203,7 +207,7 @@ export function settleRankedRound(
   rankAmounts: readonly number[],
   { turbo = false, capSatang = RANK_CAP_SATANG }: { turbo?: boolean; capSatang?: number } = {},
 ): RankedSettlement[] {
-  if (rankAmounts.length !== players.length || !isRankSchedule(rankAmounts) ||
+  if (players.length > 32 || rankAmounts.length !== players.length || !isRankSchedule(rankAmounts) ||
     !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > MAX_RANK_CAP_SATANG) return [];
   const ordered = [...holes].sort((a, b) => a.number - b.number);
   const strokes = ordered.map(({ number }) => players.map(({ id }) => {
@@ -211,13 +215,13 @@ export function settleRankedRound(
     const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
     return Number.isSafeInteger(n) && n > 0 ? n : NaN;
   }));
-  const fallback = rankedHoleAmounts(players, ordered, scores, rankAmounts, RANK_UNIT_SATANG, false, { splitLossTies: true });
   return ordered.map(({ number, par }, i): RankedSettlement => {
     const values = strokes[i];
     const zero = players.map(() => 0);
     if (!values.every(Number.isFinite)) return { hole: number, status: "incomplete", amounts: zero, capped: false };
     const order = players.map((_, index) => index).sort((a, b) => values[a] - values[b]);
     const ranked = order.map((index) => values[index]);
+    if (ranked[0] === ranked.at(-1)) return { hole: number, status: "void", amounts: zero, capped: false };
     const holeFactor = turbo && isTurboHole(number) ? 2 : 1;
     const factor = values.map((n) => (n === par - 1 ? 2 : n === par - 2 ? 3 : 1) * holeFactor);
     const place = (amounts: readonly number[]) => {
@@ -227,19 +231,7 @@ export function settleRankedRound(
     };
 
     if (players.length === 5) {
-      const [a, b, c, d, e] = ranked;
-      if (a === e) return { hole: number, status: "void", amounts: zero, capped: false };
-      const headShare = (count: number) =>
-        rankAmounts.slice(0, count).reduce((sum, value) => sum + Math.max(0, value), 0) * RANK_UNIT_SATANG / count;
-      if (a === d) {
-        const share = headShare(4);
-        // The winner slots set the pool. There is only one payer.
-        return { hole: number, status: "counted", ...cappedRankPot(place([share, share, share, share, -1]), factor, capSatang) };
-      }
-      if (a === b && b < c && c === e) {
-        const share = headShare(2);
-        return { hole: number, status: "counted", ...cappedRankPot(place([share, share, -1, -1, -1]), factor, capSatang) };
-      }
+      const [a, b, , d, e] = ranked;
       if (a < b && b === d && d < e) {
         const top = rankAmounts[0] * RANK_UNIT_SATANG;
         const main = cappedRankPot(place([top, 0, 0, 0, -top]), factor, capSatang);
@@ -261,8 +253,23 @@ export function settleRankedRound(
       }
     }
 
-    const original = fallback[i];
-    if (original.status !== "counted") return { ...original, capped: false };
-    return { hole: number, status: "counted", ...cappedRankPot(original.amounts, factor, capSatang) };
+    // Each equal-score block shares the combined slots. The leading block
+    // keeps its winning slots even if it occupies lower slots as well.
+    const groups: { start: number; size: number; amount: number }[] = [];
+    for (let start = 0; start < order.length;) {
+      let end = start + 1;
+      while (end < order.length && ranked[end] === ranked[start]) end++;
+      const amount = rankAmounts.slice(start, end).reduce((sum, value) => sum + (start === 0 ? Math.max(0, value) : value), 0);
+      groups.push({ start, size: end - start, amount: amount * RANK_UNIT_SATANG });
+      start = end;
+    }
+    const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
+    const scale = groups.reduce((lcm, { size }) => lcm * size / gcd(lcm, size), 1);
+    const allocations = [...zero];
+    for (const { start, size, amount } of groups) {
+      for (let j = start; j < start + size; j++) allocations[order[j]] = amount * (scale / size);
+    }
+    return { hole: number, status: "counted", ...cappedRankPot(allocations, factor, capSatang, scale) };
+
   });
 }
