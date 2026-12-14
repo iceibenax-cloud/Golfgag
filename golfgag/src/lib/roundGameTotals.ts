@@ -134,3 +134,123 @@ export function rankCapAllows(rankUnits: readonly number[], satangPerUnit: numbe
     && Number.isSafeInteger(capSatang) && capSatang >= 0
     && Math.abs(rankUnits.at(-1)!) * satangPerUnit * (turboInRound ? 2 : 1) <= capSatang;
 }
+
+export const RANK_UNIT_SATANG = 2_000;
+export const RANK_CAP_SATANG = 8_000;
+
+type RankedSettlement = {
+  hole: number;
+  status: RankHoleResult["status"] | "partial" | "void";
+  amounts: number[];
+  capped: boolean;
+};
+
+// Allocate an integer satang pot proportionally, keeping players with equal
+// weights equal. Return null if that exact pot cannot be shared fairly.
+function splitPot(weights: readonly number[], pot: number): number[] | null {
+  if (!pot) return weights.map(() => 0);
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  const base = weights.map((weight) => Math.floor(weight * pot / total));
+  const remainder = pot - base.reduce((a, b) => a + b, 0);
+  if (!remainder) return base;
+  const grouped = new Map<number, number[]>();
+  weights.forEach((weight, i) => {
+    if (weight > 0 && (weight * pot) % total !== 0) {
+      const ids = grouped.get(weight) ?? [];
+      ids.push(i);
+      grouped.set(weight, ids);
+    }
+  });
+  const groups = [...grouped.entries()].sort(([a], [b]) => ((b * pot) % total) - ((a * pot) % total));
+  const paths = new Map<number, number[]>([[0, []]]);
+  for (const [, ids] of groups) {
+    for (const [n, chosen] of [...paths]) {
+      const next = n + ids.length;
+      if (next <= remainder && !paths.has(next)) paths.set(next, [...chosen, ...ids]);
+    }
+  }
+  const extra = paths.get(remainder);
+  if (!extra) return null;
+  extra.forEach((i) => { base[i]++; });
+  return base;
+}
+
+function cappedRankPot(base: readonly number[], multipliers: readonly number[], cap: number) {
+  const wanted = base.map((value, i) => Math.max(0, value) * multipliers[i]);
+  const shares = base.map((value) => Math.max(0, -value));
+  const desired = wanted.reduce((a, b) => a + b, 0);
+  const totalShares = shares.reduce((a, b) => a + b, 0);
+  const maxShare = Math.max(...shares, 0);
+  if (!maxShare || !desired) return { amounts: base.map(() => 0), capped: false };
+  const ceiling = Math.min(desired, Math.floor(cap * totalShares / maxShare));
+  for (let pot = ceiling; pot >= 0; pot--) {
+    const receive = splitPot(wanted, pot);
+    const pay = splitPot(shares, pot);
+    if (receive && pay && pay.every((p) => p <= cap)) {
+      return { amounts: receive.map((r, i) => r - pay[i]), capped: ceiling < desired };
+    }
+  }
+  return { amounts: base.map(() => 0), capped: ceiling < desired };
+}
+
+export function settleRankedRound(
+  players: readonly GamePlayer[],
+  holes: readonly GameHole[],
+  scores: GameScores,
+  rankAmounts: readonly number[],
+  { turbo = false, capSatang = RANK_CAP_SATANG }: { turbo?: boolean; capSatang?: number } = {},
+): RankedSettlement[] {
+  if (rankAmounts.length !== players.length || !isRankSchedule(rankAmounts) ||
+    !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > RANK_CAP_SATANG) return [];
+  const ordered = [...holes].sort((a, b) => a.number - b.number);
+  const strokes = ordered.map(({ number }) => players.map(({ id }) => {
+    const raw = scores[`${id}-${number}`] ?? "";
+    const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    return Number.isSafeInteger(n) && n > 0 ? n : NaN;
+  }));
+  const fallback = rankedHoleAmounts(players, ordered, scores, rankAmounts, RANK_UNIT_SATANG);
+  return ordered.map(({ number, par }, i): RankedSettlement => {
+    const values = strokes[i];
+    const zero = players.map(() => 0);
+    if (!values.every(Number.isFinite)) return { hole: number, status: "incomplete", amounts: zero, capped: false };
+    const order = players.map((_, index) => index).sort((a, b) => values[a] - values[b]);
+    const ranked = order.map((index) => values[index]);
+    const holeFactor = turbo && isTurboHole(number) ? 2 : 1;
+    const factor = values.map((n) => (n === par - 1 ? 2 : n === par - 2 ? 3 : 1) * holeFactor);
+    const place = (amounts: readonly number[]) => {
+      const result = [...zero];
+      order.forEach((index, rank) => { result[index] = amounts[rank]; });
+      return result;
+    };
+
+    if (players.length === 5) {
+      const [a, b, c, d, e] = ranked;
+      if (a === e) return { hole: number, status: "void", amounts: zero, capped: false };
+      if (a === d) return { hole: number, status: "counted", ...cappedRankPot(place([500, 500, 500, 500, -2000]), factor, capSatang) };
+      if (a === b && b < c && c === e) return { hole: number, status: "counted", ...cappedRankPot(place([3000, 3000, -2000, -2000, -2000]), factor, capSatang) };
+      if (a < b && b === d && d < e) {
+        const main = cappedRankPot(place([4000, 0, 0, 0, -4000]), factor, capSatang);
+        const middle = order.slice(1, 4);
+        for (let next = i + 1; next < ordered.length; next++) {
+          const later = strokes[next];
+          if (middle.some((index) => !Number.isFinite(later[index]))) break;
+          if (new Set(middle.map((index) => later[index])).size !== 3) continue;
+          const sorted = [...middle].sort((x, y) => later[x] - later[y]);
+          const side = [...zero];
+          side[sorted[0]] = 4000;
+          side[sorted[2]] = -4000;
+          // The middle group is a separate pot; the outer winner's birdie
+          // does not affect it. Turbo follows the original, not later, hole.
+          const playoff = cappedRankPot(side, zero.map(() => holeFactor), capSatang);
+          return { hole: number, status: "counted", amounts: main.amounts.map((v, index) => v + playoff.amounts[index]), capped: main.capped || playoff.capped };
+        }
+        return { hole: number, status: "partial", ...main };
+      }
+    }
+
+    const original = fallback[i];
+    if (original.status !== "counted") return { ...original, capped: false };
+    return { hole: number, status: "counted", ...cappedRankPot(original.amounts, factor, capSatang) };
+  });
+}

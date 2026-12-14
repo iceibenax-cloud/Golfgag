@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { settleRankedRound } from "../src/lib/roundGameTotals.ts";
+
+const players = ["ice", "nong", "art", "warm", "think"].map(id => ({id, name:id}));
+const config = [2, 1, 0, -1, -2];
+const hole = (number, par = 4) => ({number, par});
+const score = (n, strokes) => Object.fromEntries(strokes.flatMap((v, i) => v === null ? [] : [[players[i].id + "-" + n, String(v)]]));
+const settle = (holes, card, options, ranks = config, people = players) => settleRankedRound(people, holes, card, ranks, options);
+const baht = row => row.amounts.map(x => x / 100);
+
+test("four-way head split has one payer at 20 baht", () => {
+  const [result] = settle([hole(3)],score(3,[7,5,5,5,5]));
+  assert.deepEqual(baht(result),[-20,5,5,5,5]);
+});
+test("two-way head and three-way tail use the specified split, with or without turbo", () => {
+  const card = score(9,[5,6,5,6,6]);
+  assert.deepEqual(baht(settle([hole(9)],card)[0]),[30,-20,30,-20,-20]);
+  assert.deepEqual(baht(settle([hole(9)],card,{turbo:true})[0]),[60,-40,60,-40,-40]);
+});
+test("middle three wait together and outer birdie settles immediately", () => {
+  const holes = [hole(6,3),hole(7,5),hole(8,3),hole(9)];
+  const first = score(6,[2,3,3,3,4]);
+  const stillTied = score(7,[null,6,5,6,null]);
+  const distinct = score(8,[null,4,3,5,null]);
+  const partial = settle(holes,{...first,...stillTied})[0];
+  assert.equal(partial.status,"partial");
+  assert.deepEqual(baht(partial),[80,0,0,0,-80]);
+  const rows = settle(holes,{...first,...stillTied,...distinct},{turbo:true});
+  assert.equal(rows[0].status,"counted");
+  assert.deepEqual(baht(rows[0]),[80,0,40,-40,-80]);
+  assert.equal(rows[2].status,"incomplete");
+  assert.equal(settle(holes,{...first,...distinct})[0].status,"partial", "must not skip missing next-hole scores");
+});
+test("five equal scores void immediately independent of future scores or turbo", () => {
+  const rows = settle([hole(9),hole(10)],{...score(9,[3,3,3,3,3]),...score(10,[4,5,6,7,8])},{turbo:true});
+  assert.equal(rows[0].status,"void");
+  assert.deepEqual(baht(rows[0]),[0,0,0,0,0]);
+  assert.equal(rows[1].status,"counted");
+});
+test("birdie ×2, eagle ×3, turbo ×2, and birdie plus turbo ×4", () => {
+  const headsUp = players.slice(0,2);
+  for (const [winner,turbo,value] of [[4,false,20],[3,false,40],[2,false,60],[4,true,40],[3,true,80],[2,true,80]]) {
+    const [row] = settle([hole(9)],score(9,[winner,6]),{turbo},[1,-1],headsUp);
+    assert.deepEqual(baht(row),[value,-value]);
+    assert.equal(row.capped,winner===2&&turbo);
+  }
+});
+test("the higher multiplier funds proportional losses and always respects the per-person origin cap", () => {
+  const [row] = settle([hole(9)],score(9,[3,4,5,6,7]),{turbo:true});
+  assert(row.capped);
+  assert.deepEqual(baht(row),[96,24,0,-40,-80]);
+  const card = {...score(9,[2,3,3,3,4]),...score(10,[null,7,6,8,null])};
+  assert.deepEqual(baht(settle([hole(9,3),hole(10)],card,{turbo:true})[0]),[80,0,80,-80,-80]);
+  assert.deepEqual(settle([hole(9)],card,{capSatang:8001}),[]);
+});
+test("existing non-special tail comparisons keep the original hole and only use tied players", () => {
+  const card = {...score(8,[4,5,6,7,7]),...score(9,[null,null,null,5,6])};
+  const [result] = settle([hole(8),hole(9)],card,{turbo:true});
+  assert.equal(result.status,"counted");
+  assert.deepEqual(baht(result),[40,20,0,-20,-40]);
+});
+test("exhaustive five-player score combinations are zero-sum and Never exceed the cap", () => {
+  for (let code = 0; code < 5**5; code++) {
+    const scores = players.map((_, i) => 2 + (Math.floor(code / (5**i)) % 5));
+    for (const capSatang of [1,3999,8000]) {
+      const [row] = settle([hole(9)],score(9,scores),{turbo:true,capSatang});
+      assert(row.amounts.every(x => Number.isInteger(x) && x >= -capSatang));
+      assert.equal(row.amounts.reduce((a,b) => a+b,0),0);
+    }
+  }
+});
