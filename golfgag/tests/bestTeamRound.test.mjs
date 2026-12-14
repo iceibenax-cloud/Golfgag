@@ -56,7 +56,7 @@ test("ranking ties share ranking slots; all equal voids; no recalculation with i
 
 test("no duplicate players, unequal teams, excess Best slots or invalid currencies", () => {
   const {teams,scores}=inputs([[4],[5],[6]]);
-  for (const [roster,best,rate] of [[teams,2,2000],[[teams[0],teams[0],teams[1]],1,2000],[teams.slice(0,2),1,2000],[teams,1,NaN],[teams,1,-1]]) {
+  for (const [roster,best,rate] of [[teams,2,2000],[[teams[0],teams[0],teams[1]],1,2000],[teams.slice(0,1),1,2000],[teams,1,NaN],[teams,1,-1]]) {
     assert.deepEqual(settleBestTeamRound(roster,[hole],scores,{best,payout:0,unitSatang:rate}),[]);
   }
 });
@@ -69,4 +69,18 @@ test("every three-team score combination keeps satang balanced and treats tied t
     assert.ok(d.satang.every(Number.isSafeInteger));
     for(let i=0;i<3;i++) for(let j=i+1;j<3;j++) if(d.points[i]===d.points[j]) assert.equal(d.satang[i],d.satang[j]);
   }
+});
+
+test("two teams compare Best 1/2/3 head-to-head and settle each hole at +1/-1", () => {
+  const cards = [[3,5,9], [4,5,6]];
+  assert.deepEqual(row(cards,1).points,[2,0]);
+  assert.deepEqual(row(cards,2).points,[2,0]);
+  assert.deepEqual(row(cards,3).points,[2,1]);
+  assert.deepEqual(row(cards,3,2,2530).satang,[2530,-2530]);
+  assert.deepEqual(row([[4,8],[5,6]],2).points,[1,1]);
+  assert.equal(row([[4,8],[5,6]],2).status,"void");
+  assert.deepEqual(row([[4,8],[5,6]],2).satang,[0,0]);
+  assert.deepEqual(row([[2],[1]],1).points,[0,10]);
+  assert.deepEqual(row([[2],[1]],1).satang,[-2000,2000]);
+  assert.equal(row([[3,null],[4,5]],1).status,"incomplete");
 });

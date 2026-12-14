@@ -81,10 +81,10 @@ export function RoundGameCalculator({
         <select value={game} onChange={(event) => setGame(event.target.value)} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5">
           <option value="dogfight">หมากัด</option>
           <option value="ranked">ได้–รอด–เสียรายหลุม</option>
-          {players.length >= 3 && <option value="best">Best 1 / 2 / 3 · 3 ทีม</option>}
+          <option value="best">Best 1 / 2 / 3 · 2 หรือ 3 ทีม</option>
         </select>
       </label>}
-      {game === "best" && players.length >= 3 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} /> : activePlayers.length < 2 ? (
+      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} /> : activePlayers.length < 2 ? (
         <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
       ) : (
         <section className="mt-4 space-y-3">

@@ -18,33 +18,48 @@ export function BestTeamRoundGame({ players, holes, scores }: {
   holes: GameHole[];
   scores: GameScores;
 }) {
+  const [count, setCount] = useState<2 | 3>(players.length >= 3 ? 3 : 2);
+  const indices = teamIndices.slice(0, count);
   const [size, setSize] = useState(1);
   const [best, setBest] = useState<Best>(1);
   const [payout, setPayout] = useState<BestPayout>(0);
   const [price, setPrice] = useState("");
   const [assignments, setAssignments] = useState<Record<string, BestTeam>>({});
-  const teams = teamIndices.map((i) => players.filter(({ id }) => assignments[id] === i));
+  const teams = indices.map((i) => players.filter(({ id }) => assignments[id] === i));
   const priceSatang = parseBaht(price);
   const invalidPrice = price.trim() !== "" && (!priceSatang || priceSatang < 1);
   const ready = teams.every((team) => team.length === size) && !invalidPrice;
   const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null }) : [];
   const counted = rows.filter((r) => r.status === "settled");
   const voidCount = rows.filter((r) => r.status === "void").length;
-  const totals = teamIndices.map((i) => ({
+  const totals = indices.map((i) => ({
     name: names[i], value: counted.reduce((s,r) => s + r.units[i], 0),
     satang: priceSatang ? counted.reduce((s,r) => s + (r.satang?.[i] ?? 0), 0) : undefined,
     points: counted.reduce((s,r) => s + r.points[i], 0),
   }));
   const share = counted.length ? formatRoundGameShare({
-    mode: "Best " + best + " · 3 ทีม", counted: counted.length, holes: holes.length, unit: "หน่วย", totals,
+    mode: "Best " + best + " · " + count + " ทีม", counted: counted.length, holes: holes.length, unit: "หน่วย", totals,
     notes: [
-      "อัตรา " + BEST_PAYOUTS[payout].label + (priceSatang ? " · " + fmt.format(priceSatang / 100) + " บาท/หน่วย" : ""),
+      "อัตรา " + (count === 2 ? "1 : −1" : BEST_PAYOUTS[payout].label) + (priceSatang ? " · " + fmt.format(priceSatang / 100) + " บาท/หน่วย" : ""),
       ...teams.map((team,i) => names[i] + ": " + team.map(({ name }) => name).join(", ")),
     ],
   }) : "";
 
   return <section className="mt-4 space-y-3">
-    <h3 className="font-bold text-green-900">Best {best} · 3 ทีม</h3>
+    <h3 className="font-bold text-green-900">Best {best} · {count} ทีม</h3>
+    <label className="block text-sm font-semibold">จำนวนทีม
+      <select className={input} value={count} onChange={(event) => {
+        const next = Number(event.target.value) as 2 | 3;
+        const nextSize = Math.min(size, Math.floor(players.length / next));
+        setCount(next);
+        setSize(nextSize);
+        if (best > nextSize) setBest(nextSize as Best);
+        if (next === 2) setAssignments((old) => Object.fromEntries(Object.entries(old).filter(([,team]) => team !== 2)));
+      }}>
+        <option value={2}>2 ทีม</option>
+        {players.length >= 3 && <option value={3}>3 ทีม</option>}
+      </select>
+    </label>
     <div className="grid grid-cols-2 gap-2">
       <label className="text-sm font-semibold">คนต่อทีม
         <select className={input} value={size} onChange={(event) => {
@@ -52,7 +67,7 @@ export function BestTeamRoundGame({ players, holes, scores }: {
           setSize(next);
           if (best > next) setBest(next as Best);
         }}>
-          {Array.from({ length: Math.floor(players.length / 3) }, (_, i) => i+1).map((n) => <option key={n} value={n}>{n} คน</option>)}
+          {Array.from({ length: Math.floor(players.length / count) }, (_, i) => i+1).map((n) => <option key={n} value={n}>{n} คน</option>)}
         </select>
       </label>
       <label className="text-sm font-semibold">จำนวน Best
@@ -62,7 +77,7 @@ export function BestTeamRoundGame({ players, holes, scores }: {
       </label>
     </div>
     <p className="text-xs text-gray-600">เลือกทีมให้ครบ คนที่ไม่ร่วมเกมเลือก “ไม่เล่น” การจัดทีมและราคาใช้สำหรับการคำนวณครั้งนี้เท่านั้น</p>
-    <div className="grid grid-cols-3 gap-1 text-center text-xs" aria-label="จำนวนคนในแต่ละทีม">
+    <div className={count === 2 ? "grid grid-cols-2 gap-1 text-center text-xs" : "grid grid-cols-3 gap-1 text-center text-xs"} aria-label="จำนวนคนในแต่ละทีม">
       {teams.map((team,i) => <p key={i} className="rounded-lg bg-green-50 py-2 font-semibold">{names[i]}: {team.length}/{size}</p>)}
     </div>
     <div className="max-h-52 space-y-1.5 overflow-y-auto">
@@ -78,15 +93,15 @@ export function BestTeamRoundGame({ players, holes, scores }: {
           });
         }}>
           <option value="">ไม่เล่น</option>
-          {teamIndices.map((i) => <option key={i} value={i}>{names[i]}</option>)}
+          {indices.map((i) => <option key={i} value={i}>{names[i]}</option>)}
         </select>
       </label>)}
     </div>
-    <label className="block text-sm font-semibold">อัตราจ่ายตามอันดับทีม
+    {count === 2 ? <p className="text-sm font-semibold">ชนะ +1 หน่วย · แพ้ −1 หน่วย · เสมอ 0</p> : <label className="block text-sm font-semibold">อัตราจ่ายตามอันดับทีม
       <select className={input} value={payout} onChange={(event) => setPayout(Number(event.target.value) as BestPayout)}>
         {BEST_PAYOUTS.map(({ label }, i) => <option key={label} value={i}>{label}</option>)}
       </select>
-    </label>
+    </label>}
     <label className="block text-sm font-semibold">บาทต่อหน่วย
       <input className={input} type="text" maxLength={9} inputMode="decimal" placeholder="เว้นว่างเพื่อดูเฉพาะหน่วย"
         value={price} onChange={(event) => setPrice(event.target.value)} aria-invalid={invalidPrice} />
@@ -108,8 +123,8 @@ export function BestTeamRoundGame({ players, holes, scores }: {
         <div className="space-y-2">
           {rows.filter((r) => r.status !== "incomplete").map((row) => <div key={row.hole} className="rounded-xl border border-green-100 px-2 py-2">
             <p className="font-semibold">หลุม {row.hole}{row.status === "void" && " · ยกหลุม"}</p>
-            <div className="grid grid-cols-3 gap-1 text-xs">
-              {teamIndices.map((i) => <p key={i}>{names[i]}: {row.points[i]} แต้ม<br/>{signed(row.units[i])} หน่วย{row.satang && <><br/>{signed(row.satang[i] / 100)} บาท</>}</p>)}
+            <div className={count === 2 ? "grid grid-cols-2 gap-1 text-xs" : "grid grid-cols-3 gap-1 text-xs"}>
+              {indices.map((i) => <p key={i}>{names[i]}: {row.points[i]} แต้ม<br/>{signed(row.units[i])} หน่วย{row.satang && <><br/>{signed(row.satang[i] / 100)} บาท</>}</p>)}
             </div>
           </div>)}
         </div>
