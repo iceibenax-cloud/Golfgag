@@ -535,7 +535,7 @@ function CasualScorecardContent() {
   </div>
 )}
         {calculatorScores && !staleCourse && (
-          <RoundGameCalculator
+          <RoundGameCalculator key={round.id} roundId={round.id} scope="casual"
             players={players.map((player) => ({ id: player.id, name: player.player_name }))}
             holes={holes}
             scores={calculatorScores}

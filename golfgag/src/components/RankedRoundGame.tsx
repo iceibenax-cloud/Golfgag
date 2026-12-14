@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { isRankSchedule, isTurboHole, parseBaht, parseRankUnit, rankCapAllows, rankedHoleAmounts, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { isRankSchedule, isTurboHole, parseBaht, parseRankUnit, MAX_RANK_CAP_SATANG, RANK_UNIT_SATANG, settleRankedRound, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 
 import { formatRoundGameShare } from "@/lib/roundGameShare";
 import { RoundGameShareButton } from "@/components/RoundGameShareButton";
@@ -14,40 +15,91 @@ function presets(size: number) {
     : size === 4 ? [[1, 1, -1, -1], firstLast] : [firstLast];
 }
 
-export function RankedRoundGame({ players, holes, scores }: { players: GamePlayer[]; holes: GameHole[]; scores: GameScores }) {
+type CapConfig = { cap_satang: number; can_edit: boolean };
+
+export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
+  players: GamePlayer[];
+  holes: GameHole[];
+  scores: GameScores;
+  roundId: string;
+  scope: "group" | "casual";
+}) {
   const examples = presets(players.length);
   const [rulesBySize, setRulesBySize] = useState<Record<number, string[]>>({});
   const entered = rulesBySize[players.length] ?? examples[0].map(String);
   function setEntered(next: string[]) {
     setRulesBySize((previous) => ({ ...previous, [players.length]: next }));
   }
-  const [rate, setRate] = useState("");
-  const [cap, setCap] = useState("40");
+  const [cap, setCap] = useState<CapConfig | null>(null);
+  const [draftCap, setDraftCap] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [savingCap, setSavingCap] = useState(false);
+  const [capMessage, setCapMessage] = useState("");
   const [turbo, setTurbo] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const { data, error } = await supabase.rpc("get_ranked_round_cap", { p_round_id: roundId, p_scope: scope }).single<CapConfig>();
+        if (!active) return;
+        if (error || !data) throw error ?? new Error("Missing ranked round");
+        setCap(data);
+        setDraftCap(String(data.cap_satang / 100));
+      } catch {
+        if (active) setLoadError(true);
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [roundId, scope, attempt]);
+
+  const draftSatang = parseBaht(draftCap);
+  const validDraft = draftSatang !== null && draftSatang <= MAX_RANK_CAP_SATANG;
+  async function saveCap() {
+    if (!cap?.can_edit || !validDraft || draftSatang === cap.cap_satang || savingCap) return;
+    setSavingCap(true);
+    setCapMessage("");
+    try {
+      const { data, error } = await supabase.rpc("set_ranked_round_cap", { p_round_id: roundId, p_scope: scope, p_cap_satang: draftSatang });
+      if (error || data !== draftSatang) throw error ?? new Error("Cap save did not confirm");
+      setCap({ ...cap, cap_satang: draftSatang });
+      setDraftCap(String(draftSatang / 100));
+      setCapMessage("บันทึกเพดานของรอบแล้ว");
+    } catch {
+      setCapMessage("บันทึกไม่สำเร็จ ยังใช้เพดานที่บันทึกไว้เดิม");
+    } finally {
+      setSavingCap(false);
+    }
+  }
   const turboInRound = turbo && holes.some(({ number }) => isTurboHole(number));
   const units = entered.map(parseRankUnit);
-  const rateSatang = parseBaht(rate);
-  const capSatang = parseBaht(cap);
   const valid = isRankSchedule(units);
-  const capOk = valid && rateSatang !== null && capSatang !== null && rankCapAllows(units, rateSatang, capSatang, turboInRound);
-  const rows = valid ? rankedHoleAmounts(players, holes, scores, units, undefined, turboInRound) : [];
-  const moneyRows = capOk ? rankedHoleAmounts(players, holes, scores, units, rateSatang, turboInRound) : [];
-  const rounding = moneyRows.filter(({ status }) => status === "rounding").map(({ hole }) => hole);
-  const moneyTotals = players.map((_, i) => moneyRows.reduce((sum, row) => sum + (row.status === "counted" ? row.amounts[i] : 0), 0));
-  const counted = rows.filter(({ status }) => status === "counted");
-  const ties = rows.filter(({ status }) => status === "tie").map(({ hole }) => hole);
-  const totals = players.map((_, i) => counted.reduce((sum, row) => sum + row.amounts[i], 0));
-  const share = counted.length > 0 ? formatRoundGameShare({
+  const rows = valid && cap ? settleRankedRound(players, holes, scores, units, { turbo: turboInRound, capSatang: cap.cap_satang }) : [];
+  const settled = rows.filter(({ status }) => status === "counted" || status === "partial");
+  const holesWith = (test: (row: typeof rows[number]) => boolean) => rows.filter(test).map(({ hole }) => hole).join(", ");
+  const pending = holesWith(({ status }) => status === "tie" || status === "partial");
+  const voided = holesWith(({ status }) => status === "void");
+  const rounding = holesWith(({ status }) => status === "rounding");
+  const capped = holesWith((row) => row.capped);
+  const totals = players.map((_, i) => settled.reduce((sum, row) => sum + row.amounts[i], 0));
+  const received = totals.reduce((sum, amount) => sum + Math.max(0, amount), 0);
+  const paid = totals.reduce((sum, amount) => sum + Math.max(0, -amount), 0);
+  const notes = [
+    ...(pending ? [`หลุมที่ยังมียอดรอตัดสิน: ${pending}`] : []),
+    ...(voided ? [`ยกหลุมที่เสมอทั้ง 5 คน: ${voided}`] : []),
+    ...(rounding ? [`ไม่รวมหลุมที่หารสตางค์ไม่ลงตัว: ${rounding}`] : []),
+    ...(capped ? [`จำกัดยอดตามเพดานจ่ายที่หลุม: ${capped}`] : []),
+  ];
+  const share = settled.length > 0 ? formatRoundGameShare({
     mode: "ได้–รอด–เสียรายหลุม",
-    counted: counted.length,
+    counted: settled.length,
     holes: holes.length,
     unit: "หน่วย",
-    totals: players.map(({ name }, i) => ({ name, value: totals[i], satang: capOk ? moneyTotals[i] : undefined })),
+    totals: players.map(({ name }, i) => ({ name, value: totals[i] / RANK_UNIT_SATANG, satang: totals[i] })),
     notes: [
       ...(turboInRound ? ["เทอร์โบหลุม 9/18 ×2"] : []),
-      ...(ties.length ? [`ไม่นับหลุมที่รอตัดสิน: ${ties.join(", ")}`] : []),
-      ...(rounding.length ? [`ยอดเงินไม่รวมหลุมที่หารสตางค์ไม่ลงตัว: ${rounding.join(", ")}`] : []),
-      ...(!capOk && rate.trim() ? ["ยังไม่แสดงยอดเงิน ให้ตรวจอัตราและเพดานจ่าย"] : []),
+      ...notes,
     ],
   }) : "";
   const input = "mt-1 block w-full min-w-0 rounded-xl border border-gray-300 p-2";
@@ -76,35 +128,49 @@ export function RankedRoundGame({ players, holes, scores }: { players: GamePlaye
       </div>
       {!valid && <p className="text-sm text-red-800">กรอกหน่วยเป็นจำนวนเต็มเรียงจากมากไปน้อย และยอดได้รวมต้องเท่ากับยอดเสียรวม</p>}
       <div className="grid grid-cols-2 gap-2">
-        <label className="min-w-0 text-sm font-semibold">บาทต่อหน่วย
-          <input className={input} type="text" inputMode="decimal" maxLength={9} value={rate} onChange={(event) => setRate(event.target.value)} placeholder="เช่น 20" />
-        </label>
-        <label className="min-w-0 text-sm font-semibold">เพดานจ่าย/คน/หลุม
-          <input className={input} type="text" inputMode="decimal" maxLength={9} value={cap} onChange={(event) => setCap(event.target.value)} />
-        </label>
+        <div className="text-sm font-semibold">บาทต่อหน่วย
+          <p className="mt-1 rounded-xl bg-green-50 p-2 text-green-900">20 บาท</p>
+        </div>
+        <div className="min-w-0 text-sm font-semibold">เพดานจ่าย/คน/หลุม
+          <p className="mt-1 rounded-xl bg-green-50 p-2 text-green-900">
+            {cap ? `${formatter.format(cap.cap_satang / 100)} บาท` : "ยังไม่พร้อม"}
+          </p>
+        </div>
       </div>
+      {loadError ? <div className="text-sm text-red-800">
+        โหลดเพดานของรอบไม่สำเร็จ ยังคำนวณยอดไม่ได้
+        <button data-golf-button="text" type="button" onClick={() => { setLoadError(false); setAttempt((i) => i + 1); }} className="ms-2 underline">ลองใหม่</button>
+      </div> : !cap ? <p className="text-xs text-gray-600">กำลังโหลดเพดานของรอบ</p> : cap.can_edit ? (
+        <div className="space-y-2 rounded-xl border border-green-200 p-3">
+          <label className="block text-sm font-semibold">ตั้งเพดานของรอบ (บาท)
+            <input className={input} type="text" inputMode="decimal" maxLength={9} value={draftCap} disabled={savingCap} onChange={(event) => { setDraftCap(event.target.value); setCapMessage(""); }} />
+          </label>
+          <button data-golf-button="secondary" type="button" disabled={!validDraft || savingCap || draftSatang === cap.cap_satang} onClick={saveCap} className="min-h-10 rounded-xl px-3 py-2 text-sm font-semibold">บันทึกเพดาน</button>
+          {capMessage && <p role="status" className="text-xs text-gray-700">{capMessage}</p>}
+          {!validDraft && <p className="text-xs text-red-800">กรอกจำนวนบาทไม่ติดลบ ไม่เกิน 999,999.99</p>}
+        </div>
+      ) : <p className="text-xs text-gray-600">ใช้เพดานที่คนสร้างรอบกำหนด</p>}
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
         <input type="checkbox" checked={turbo} onChange={(event) => setTurbo(event.target.checked)} />
         เทอร์โบหลุม 9/18 ×2
       </label>
       {turboInRound && <p className="text-xs text-gray-600">คูณสองเฉพาะยอดรับ–จ่ายของหลุม 9/18 เพดานจ่ายต่อหลุมยังเท่าเดิม</p>}
-      {rate && rateSatang === null && <p className="text-sm text-red-800">จำนวนบาทต่อหน่วยไม่ถูกต้อง</p>}
-      {capSatang === null && <p className="text-sm text-red-800">กรอกเพดานจ่ายเป็นจำนวนบาท</p>}
-      {valid && rateSatang !== null && capSatang !== null && !capOk && <p className="text-sm text-red-800">ยอดเสียตามอันดับเกินเพดานต่อหลุม ปรับบาทต่อหน่วยหรือกติกาก่อนจึงจะแสดงยอดเงิน</p>}
-      {valid && <>
-        <p className="text-xs text-gray-600">หัวเสมอแบ่งยอดรับเท่ากัน ท้ายเสมอวัดสกอร์หลุมถัดไปเฉพาะคนที่เสมอ</p>
-        <p className="text-sm text-gray-700">นับแล้ว {counted.length}/{holes.length} หลุม เฉพาะหลุมที่ทุกคนมีสกอร์ครบ</p>
-        {ties.length > 0 && <p className="text-sm text-amber-800">ยังไม่นับหลุม {ties.join(", ")} เพราะผลเสมอยังไม่ตัดสิน</p>}
-        {rounding.length > 0 && <p className="text-sm text-amber-800">ยังไม่รวมเงินหลุม {rounding.join(", ")} เพราะหารเท่ากันไม่ลงตัวถึงหลักสตางค์</p>}
-        {counted.length > 0 &&
+      {valid && cap && <>
+        <p className="text-xs text-gray-600">เบอร์ดี้ ×2 · อีเกิล ×3 · เสมอทั้ง 5 คนยกหลุม</p>
+        <p className="text-sm text-gray-700">นับยอดแล้ว {settled.length}/{holes.length} หลุม</p>
+        {notes.map((note) => <p key={note} className="text-sm text-amber-800">{note}</p>)}
+        {settled.length > 0 &&
           <ul className="divide-y divide-green-100 rounded-xl bg-green-50 px-3">
             {players.map(({ id, name }, i) => <li key={id} className="flex flex-wrap justify-between gap-x-3 py-2 text-sm">
               <span className="min-w-0 break-words">{name}</span>
               <span className={totals[i] < 0 ? "font-semibold text-red-800" : "font-semibold text-green-900"}>
-                {signed(totals[i])} หน่วย{capOk && ` · ${signed(moneyTotals[i] / 100)} บาท`}
+                {signed(totals[i] / RANK_UNIT_SATANG)} หน่วย · {signed(totals[i] / 100)} บาท
               </span>
             </li>)}
           </ul>}
+        {settled.length > 0 && <p className="text-xs font-semibold text-gray-700">
+          ยอดสุทธิรับรวม {formatter.format(received / 100)} บาท · จ่ายรวม {formatter.format(paid / 100)} บาท
+        </p>}
         {share && <RoundGameShareButton summary={share} />}
       </>}
     </section>

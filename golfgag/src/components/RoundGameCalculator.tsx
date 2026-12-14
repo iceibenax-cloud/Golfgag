@@ -10,12 +10,14 @@ import { RankedRoundGame } from "@/components/RankedRoundGame";
 const money = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 
 export function RoundGameCalculator({
-  players, holes, scores, onClose,
+  players, holes, scores, onClose, roundId, scope,
 }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
   onClose: () => void;
+  roundId: string;
+  scope: "group" | "casual";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -82,7 +84,7 @@ export function RoundGameCalculator({
       </label>}
       {activePlayers.length < 2 ? (
         <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
-      ) : game === "ranked" ? <RankedRoundGame players={activePlayers} holes={holes} scores={scores} /> : (
+      ) : game === "ranked" ? <RankedRoundGame players={activePlayers} holes={holes} scores={scores} roundId={roundId} scope={scope} /> : (
         <section className="mt-4 space-y-3">
           <h3 className="font-bold text-green-900">หมากัด · ดวลทุกคู่</h3>
           <label className="block text-sm font-semibold">
