@@ -137,6 +137,11 @@ export function rankCapAllows(rankUnits: readonly number[], satangPerUnit: numbe
 }
 
 export const RANK_UNIT_SATANG = 2_000;
+export const MAX_RANK_UNIT_SATANG = 100_000;
+
+function validRankUnit(value: number) {
+  return Number.isSafeInteger(value) && value >= 1 && value <= MAX_RANK_UNIT_SATANG;
+}
 export const RANK_CAP_SATANG = 8_000;
 export const MAX_RANK_CAP_SATANG = 99_999_999;
 
@@ -205,10 +210,10 @@ export function settleRankedRound(
   holes: readonly GameHole[],
   scores: GameScores,
   rankAmounts: readonly number[],
-  { turbo = false, capSatang = RANK_CAP_SATANG }: { turbo?: boolean; capSatang?: number } = {},
+  { turbo = false, capSatang = RANK_CAP_SATANG, unitSatang = RANK_UNIT_SATANG }: { turbo?: boolean; capSatang?: number; unitSatang?: number } = {},
 ): RankedSettlement[] {
   if (players.length > 32 || rankAmounts.length !== players.length || !isRankSchedule(rankAmounts) ||
-    !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > MAX_RANK_CAP_SATANG) return [];
+    !validRankUnit(unitSatang) || !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > MAX_RANK_CAP_SATANG) return [];
   const ordered = [...holes].sort((a, b) => a.number - b.number);
   const strokes = ordered.map(({ number }) => players.map(({ id }) => {
     const raw = scores[`${id}-${number}`] ?? "";
@@ -233,7 +238,7 @@ export function settleRankedRound(
     if (players.length === 5) {
       const [a, b, , d, e] = ranked;
       if (a < b && b === d && d < e) {
-        const top = rankAmounts[0] * RANK_UNIT_SATANG;
+        const top = rankAmounts[0] * unitSatang;
         const main = cappedRankPot(place([top, 0, 0, 0, -top]), factor, capSatang);
         const middle = order.slice(1, 4);
         for (let next = i + 1; next < ordered.length; next++) {
@@ -242,8 +247,8 @@ export function settleRankedRound(
           if (new Set(middle.map((index) => later[index])).size !== 3) continue;
           const sorted = [...middle].sort((x, y) => later[x] - later[y]);
           const side = [...zero];
-          side[sorted[0]] = 4000;
-          side[sorted[2]] = -4000;
+          side[sorted[0]] = 2 * unitSatang;
+          side[sorted[2]] = -2 * unitSatang;
           // The middle group is a separate pot; the outer winner's birdie
           // does not affect it. Turbo follows the original, not later, hole.
           const playoff = cappedRankPot(side, zero.map(() => holeFactor), capSatang);
@@ -260,7 +265,7 @@ export function settleRankedRound(
       let end = start + 1;
       while (end < order.length && ranked[end] === ranked[start]) end++;
       const amount = rankAmounts.slice(start, end).reduce((sum, value) => sum + (start === 0 ? Math.max(0, value) : value), 0);
-      groups.push({ start, size: end - start, amount: amount * RANK_UNIT_SATANG });
+      groups.push({ start, size: end - start, amount: amount * unitSatang });
       start = end;
     }
     const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
@@ -294,11 +299,11 @@ export function settleGroupRankedRound(
   players: readonly GamePlayer[],
   holes: readonly GameHole[],
   scores: GameScores,
-  { turbo = false, capSatang = RANK_CAP_SATANG }: { turbo?: boolean; capSatang?: number } = {},
+  { turbo = false, capSatang = RANK_CAP_SATANG, unitSatang = RANK_UNIT_SATANG }: { turbo?: boolean; capSatang?: number; unitSatang?: number } = {},
 ): RankedSettlement[] {
   const schedule = groupRankRule(players.length);
   if (!schedule || new Set(players.map(({ id }) => id)).size !== players.length ||
-    !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > MAX_RANK_CAP_SATANG) return [];
+    !validRankUnit(unitSatang) || !Number.isSafeInteger(capSatang) || capSatang < 0 || capSatang > MAX_RANK_CAP_SATANG) return [];
 
   return [...holes].sort((a, b) => a.number - b.number).map(({ number, par }): RankedSettlement => {
     const values = players.map(({ id }) => {
@@ -333,7 +338,7 @@ export function settleGroupRankedRound(
     const matchFour = specialFour && a !== b && b !== c && c !== d;
     const bonus: number[] = values.map((n) => n === par - 2 ? 2 : n === par - 1 ? 1 : 0);
     const multiplier = turbo && isTurboHole(number) ? 2 : 1;
-    const unit = RANK_UNIT_SATANG * multiplier;
+    const unit = unitSatang * multiplier;
     const extras = bonus.map((level) => bonus.reduce((sum, other) => sum + Math.max(0, other - level) * unit, 0));
     const rankDebits = base.map((signed) => Math.max(0, -signed) * unit);
     const rankPaid = rankDebits.map((raw) => Math.floor(raw / TIE_SCALE));
@@ -363,7 +368,7 @@ export function settleGroupRankedRound(
         const matched = (payer === order[3] && payee === order[0]) || (payer === order[2] && payee === order[1]);
         const regular = matchFour ? (matched ? denom : 0) : Math.max(0, -base[payer]) * Math.max(0, receive);
         const extra = Math.max(0, bonus[payee] - bonus[payer]) * denom;
-        return (regular + extra) * RANK_UNIT_SATANG * multiplier;
+        return (regular + extra) * unit;
       });
       const numerator = weights.reduce((sum, value) => sum + value, 0);
       const desired = Math.floor(numerator / denom);
@@ -374,7 +379,7 @@ export function settleGroupRankedRound(
         const shares = splitPot(weights, pot);
         if (!shares) continue;
         rounded ||= pot < limit;
-        rounded ||= weights.some((weight) => (weight * pot) % numerator !== 0) && pot > 0;
+        rounded ||= pot > 0 && weights.some((weight) => (BigInt(weight) * BigInt(pot)) % BigInt(numerator) !== BigInt(0));
         shares.forEach((value, payee) => { amounts[payee] += value; });
         amounts[payer] -= pot;
         break;
