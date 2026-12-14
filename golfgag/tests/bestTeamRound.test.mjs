@@ -84,3 +84,18 @@ test("two teams compare Best 1/2/3 head-to-head and settle each hole at +1/-1", 
   assert.deepEqual(row([[2],[1]],1).satang,[-2000,2000]);
   assert.equal(row([[3,null],[4,5]],1).status,"incomplete");
 });
+
+test("person settlement applies each win multiplier to the two paired players, not the hole", () => {
+  const {teams,scores}=inputs([[1,5,7],[3,4,7]]);
+  const [match]=settleBestTeamRound(teams,[hole],scores,{best:3,payout:0,unitSatang:3000,settlement:"person"});
+  assert.deepEqual(match.pairs,[{left:"0_0",right:"1_0",units:10},{left:"0_1",right:"1_1",units:-1},{left:"0_2",right:"1_2",units:0}]);
+  assert.deepEqual(match.units,[9,-9]);
+  assert.deepEqual(match.satang,[27000,-27000]);
+  const {teams: tiedTeams,scores: tiedScores}=inputs([[4,8],[5,6]]);
+  const opts={best:2,payout:0,unitSatang:2000};
+  assert.equal(settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"person"})[0].status,"settled");
+  assert.equal(settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"hole"})[0].status,"void");
+  const even=settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"person"})[0];
+  assert.deepEqual(even.units,[0,0]);
+  assert.deepEqual(even.pairs.map((x)=>x.units),[1,-1]);
+});

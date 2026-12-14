@@ -10,12 +10,15 @@ export type Best = 1 | 2 | 3;
 export type BestTeam = 0 | 1 | 2;
 export type BestPayout = 0 | 1 | 2;
 
+type BestPair = { left: string; right: string; units: number };
+
 type Row = {
   hole: number;
   status: "incomplete" | "void" | "settled";
   points: number[];
   units: number[];
   satang: number[] | null;
+  pairs: BestPair[];
 };
 
 function winPoints(strokes: number, par: number) {
@@ -43,7 +46,7 @@ export function settleBestTeamRound(
   teams: ReadonlyArray<readonly string[]>,
   holes: readonly GameHole[],
   scores: GameScores,
-  { best, payout, unitSatang }: { best: Best; payout: BestPayout; unitSatang: number | null },
+  { best, payout, unitSatang, settlement = "hole" }: { best: Best; payout: BestPayout; unitSatang: number | null; settlement?: "hole" | "person" },
 ): Row[] {
   const ids = teams.flat();
   const n = teams.length;
@@ -56,20 +59,30 @@ export function settleBestTeamRound(
     const strokes = teams.map((team) => team.map((id) => {
       const raw = scores[id + "-" + number] ?? "";
       const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
-      return Number.isSafeInteger(n) && n > 0 ? n : NaN;
+      return { id, strokes: Number.isSafeInteger(n) && n > 0 ? n : NaN };
     }));
     const points = teams.map(() => 0);
     const quarters = teams.map(() => 0);
+    const pairs: BestPair[] = [];
     const row = (status: Row["status"]): Row => ({
-      hole: number, status, points, units: quarters.map((q) => q / 4),
+      hole: number, status, points, pairs, units: quarters.map((q) => q / 4 || 0),
       satang: unitSatang === null ? null : roundTransfers(quarters, unitSatang),
     });
-    if (strokes.some((team) => team.some((n) => !Number.isFinite(n)))) return row("incomplete");
-    strokes.forEach((team) => team.sort((a,b) => a-b));
+    if (strokes.some((team) => team.some(({ strokes }) => !Number.isFinite(strokes)))) return row("incomplete");
+    strokes.forEach((team) => team.sort((a,b) => a.strokes-b.strokes));
     for (let a=0; a<n; a++) for (let b=a+1; b<n; b++) for (let r=0; r<best; r++) {
       const left = strokes[a][r], right = strokes[b][r];
-      if (left < right) points[a] += winPoints(left, par);
-      if (right < left) points[b] += winPoints(right, par);
+      const signed = left.strokes < right.strokes ? winPoints(left.strokes, par)
+        : right.strokes < left.strokes ? -winPoints(right.strokes, par) : 0;
+      if (signed > 0) points[a] += signed;
+      if (signed < 0) points[b] -= signed;
+      if (n === 2 && settlement === "person") pairs.push({ left: left.id, right: right.id, units: signed });
+    }
+    if (n === 2 && settlement === "person") {
+      const net = pairs.reduce((sum, pair) => sum + pair.units, 0);
+      quarters[0] = net * 4;
+      quarters[1] = -net * 4;
+      return row(pairs.some(({ units }) => units !== 0) ? "settled" : "void");
     }
     if (points.every((p) => p === points[0])) return row("void");
     const order = points.map((_,i) => i).sort((a,b) => points[b]-points[a]);

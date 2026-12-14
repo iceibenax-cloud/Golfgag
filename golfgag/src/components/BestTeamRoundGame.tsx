@@ -20,6 +20,8 @@ export function BestTeamRoundGame({ players, holes, scores }: {
 }) {
   const [count, setCount] = useState<2 | 3>(players.length >= 3 ? 3 : 2);
   const indices = teamIndices.slice(0, count);
+  const [method, setMethod] = useState<"person" | "hole">("person");
+  const perPerson = count === 2 && method === "person";
   const [size, setSize] = useState(1);
   const [best, setBest] = useState<Best>(1);
   const [payout, setPayout] = useState<BestPayout>(0);
@@ -29,7 +31,7 @@ export function BestTeamRoundGame({ players, holes, scores }: {
   const priceSatang = parseBaht(price);
   const invalidPrice = price.trim() !== "" && (!priceSatang || priceSatang < 1);
   const ready = teams.every((team) => team.length === size) && !invalidPrice;
-  const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null }) : [];
+  const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null, settlement: perPerson ? "person" : "hole" }) : [];
   const counted = rows.filter((r) => r.status === "settled");
   const voidCount = rows.filter((r) => r.status === "void").length;
   const totals = indices.map((i) => ({
@@ -37,10 +39,21 @@ export function BestTeamRoundGame({ players, holes, scores }: {
     satang: priceSatang ? counted.reduce((s,r) => s + (r.satang?.[i] ?? 0), 0) : undefined,
     points: counted.reduce((s,r) => s + r.points[i], 0),
   }));
+  const perPlayer = new Map<string, number>();
+  for (const row of counted) for (const pair of row.pairs) {
+    perPlayer.set(pair.left, (perPlayer.get(pair.left) ?? 0) + pair.units);
+    perPlayer.set(pair.right, (perPlayer.get(pair.right) ?? 0) - pair.units);
+  }
+  const playerTotals = teams.flatMap((team,i) => team.map(({ id, name }) => {
+    const value = perPlayer.get(id) ?? 0;
+    return { id, name, team: names[i], value, satang: priceSatang ? value * priceSatang : undefined };
+  }));
+  const playerNames = new Map(players.map(({ id, name }) => [id, name]));
   const share = counted.length ? formatRoundGameShare({
-    mode: "Best " + best + " · " + count + " ทีม", counted: counted.length, holes: holes.length, unit: "หน่วย", totals,
+    mode: "Best " + best + " · " + count + " ทีม" + (perPerson ? " · รายคน" : " · รายหลุม"), counted: counted.length, holes: holes.length, unit: "หน่วย",
+    totals: perPerson ? playerTotals.map((player) => ({ ...player, name: player.team + " · " + player.name })) : totals,
     notes: [
-      "อัตรา " + (count === 2 ? "1 : −1" : BEST_PAYOUTS[payout].label) + (priceSatang ? " · " + fmt.format(priceSatang / 100) + " บาท/หน่วย" : ""),
+      (perPerson ? "คิดตามคู่คน" : "อัตรา " + (count === 2 ? "1 : −1" : BEST_PAYOUTS[payout].label)) + (priceSatang ? " · " + fmt.format(priceSatang / 100) + " บาท/หน่วย" : ""),
       ...teams.map((team,i) => names[i] + ": " + team.map(({ name }) => name).join(", ")),
     ],
   }) : "";
@@ -97,7 +110,12 @@ export function BestTeamRoundGame({ players, holes, scores }: {
         </select>
       </label>)}
     </div>
-    {count === 2 ? <p className="text-sm font-semibold">ชนะ +1 หน่วย · แพ้ −1 หน่วย · เสมอ 0</p> : <label className="block text-sm font-semibold">อัตราจ่ายตามอันดับทีม
+    {count === 2 ? <label className="block text-sm font-semibold">วิธีคิดยอด
+      <select className={input} value={method} onChange={(event) => setMethod(event.target.value as "person" | "hole")}>
+        <option value="person">รายคน · คิดทีละคู่</option>
+        <option value="hole">รายหลุม · คิดผลรวมทีม</option>
+      </select>
+    </label> : <label className="block text-sm font-semibold">อัตราจ่ายตามอันดับทีม
       <select className={input} value={payout} onChange={(event) => setPayout(Number(event.target.value) as BestPayout)}>
         {BEST_PAYOUTS.map(({ label }, i) => <option key={label} value={i}>{label}</option>)}
       </select>
@@ -107,6 +125,9 @@ export function BestTeamRoundGame({ players, holes, scores }: {
         value={price} onChange={(event) => setPrice(event.target.value)} aria-invalid={invalidPrice} />
     </label>
     {invalidPrice && <p className="text-xs text-red-800">ระบุราคาตั้งแต่ 0.01 ถึง 999,999.99 บาท</p>}
+    {count === 2 && <p className="text-xs text-gray-600">{perPerson
+      ? "คู่ที่ชนะได้ 1 หน่วยตามตัวคูณ คนที่แพ้คู่นั้นเสียเท่ากัน ถ้าเพื่อนร่วมทีมสกอร์เท่ากัน ใช้ลำดับรายชื่อด้านบนจัดคู่"
+      : "รวมแต้มทุกคู่ในหลุมก่อนตัดสิน ทีมชนะ +1 หน่วย ทีมแพ้ −1 หน่วย ถ้าแต้มทีมเสมอให้ยกหลุม"}</p>}
     <p className="text-xs text-gray-600">เทียบอันดับสกอร์ทุกคู่ทีมในแต่ละหลุม ชนะ +1 แต้ม · เบอร์ดี้ ×2 · อีเกิล ×3 · โฮลอินวัน ×10 ไม่คูณซ้อน · แต้มทีมเสมอแบ่งหน่วยเท่ากัน</p>
     {!ready ? <p className="text-sm text-gray-700">จัดทีมให้ครบทีมละ {size} คน และตรวจราคา (ถ้ากรอก)</p> : <>
       <p className="text-sm text-gray-700">คิดยอด {counted.length}/{holes.length} หลุม{voidCount > 0 ? " · ยก " + voidCount + " หลุม" : ""}</p>
@@ -118,6 +139,14 @@ export function BestTeamRoundGame({ players, holes, scores }: {
           </span>
         </li>)}
       </ul>
+      {perPerson && <div className="space-y-1">
+        <h4 className="text-sm font-semibold text-green-900">ยอดสุทธิรายคน</h4>
+        <ul className="divide-y divide-green-100 rounded-xl bg-green-50 px-3">
+          {playerTotals.map(({ id, name, team, value, satang }) => <li key={id} className="flex flex-wrap justify-between gap-x-1 py-2 text-sm">
+            <span>{team} · {name}</span><span>{signed(value)} หน่วย{satang !== undefined && " · " + signed(satang/100) + " บาท"}</span>
+          </li>)}
+        </ul>
+      </div>}
       {rows.some((r) => r.status !== "incomplete") && <details className="text-sm">
         <summary className="min-h-9 cursor-pointer py-1.5 font-semibold text-green-900">ดูแต้มและยอดทีละหลุม</summary>
         <div className="space-y-2">
@@ -126,6 +155,9 @@ export function BestTeamRoundGame({ players, holes, scores }: {
             <div className={count === 2 ? "grid grid-cols-2 gap-1 text-xs" : "grid grid-cols-3 gap-1 text-xs"}>
               {indices.map((i) => <p key={i}>{names[i]}: {row.points[i]} แต้ม<br/>{signed(row.units[i])} หน่วย{row.satang && <><br/>{signed(row.satang[i] / 100)} บาท</>}</p>)}
             </div>
+            {perPerson && row.pairs.map(({ left, right, units }) => <p key={left} className="mt-1 border-t border-green-50 pt-1 text-xs">
+              {playerNames.get(left)} {signed(units)} · {playerNames.get(right)} {signed(-units)} หน่วย
+            </p>)}
           </div>)}
         </div>
       </details>}
