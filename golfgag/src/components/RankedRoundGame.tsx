@@ -157,6 +157,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
       {turboInRound && <p className="text-xs text-gray-600">คูณสองเฉพาะยอดรับ–จ่ายของหลุม 9/18 เพดานจ่ายต่อหลุมยังเท่าเดิม</p>}
       {valid && cap && <>
         <p className="text-xs text-gray-600">เบอร์ดี้ ×2 · อีเกิล ×3 · เสมอทั้ง 5 คนยกหลุม</p>
+        <p className="text-xs text-gray-600">ยึดยอดรับตามอันดับ คนที่เสมอกันฝั่งท้ายหารยอดจ่ายเท่ากัน กลางเสมอ 3 คนยังวัดหลุมถัดไป</p>
         <p className="text-sm text-gray-700">นับยอดแล้ว {settled.length}/{holes.length} หลุม</p>
         {notes.map((note) => <p key={note} className="text-sm text-amber-800">{note}</p>)}
         {settled.length > 0 &&

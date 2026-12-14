@@ -9,9 +9,11 @@ const score = (n, strokes) => Object.fromEntries(strokes.flatMap((v, i) => v ===
 const settle = (holes, card, options, ranks = config, people = players) => settleRankedRound(people, holes, card, ranks, options);
 const baht = row => row.amounts.map(x => x / 100);
 
-test("four-way head split has one payer at 20 baht", () => {
-  const [result] = settle([hole(3)],score(3,[7,5,5,5,5]));
-  assert.deepEqual(baht(result),[-20,5,5,5,5]);
+test("four-way head split keeps the 60-baht winner pool, subject to the round cap", () => {
+  const card = score(3,[7,5,5,5,5]);
+  assert.deepEqual(baht(settle([hole(3)],card)[0]),[-60,15,15,15,15]);
+  assert.deepEqual(baht(settle([hole(3)],card,{capSatang:4000})[0]),[-40,10,10,10,10]);
+  assert.deepEqual(baht(settle([hole(3)],card,{},[3,2,0,-2,-3])[0]),[-80,20,20,20,20]);
 });
 test("two-way head and three-way tail use the specified split, with or without turbo", () => {
   const card = score(9,[5,6,5,6,6]);
@@ -55,12 +57,19 @@ test("the higher multiplier funds proportional losses and always respects the pe
   assert.deepEqual(baht(settle([hole(9)],score(9,[2,6]),{turbo:true,capSatang:12000},[1,-1],players.slice(0,2))[0]),[120,-120]);
   assert.deepEqual(settle([hole(9)],card,{capSatang:100000000}),[]);
 });
-test("existing non-special tail comparisons keep the original hole and only use tied players", () => {
+test("winner amounts are preserved when loss ranks tie, without waiting on another hole", () => {
   const card = {...score(8,[4,5,6,7,7]),...score(9,[null,null,null,5,6])};
   const [result] = settle([hole(8),hole(9)],card,{turbo:true});
   assert.equal(result.status,"counted");
-  assert.deepEqual(baht(result),[40,20,0,-20,-40]);
+  assert.deepEqual(baht(result),[40,20,0,-30,-30]);
+  assert.deepEqual(baht(settle([hole(8)],score(8,[4,5,6,6,6]))[0]),[40,20,-20,-20,-20]);
 });
+
+test("tied heads and tails follow edited rank amounts, not fixed values", () => {
+  const [row] = settle([hole(1)],score(1,[4,4,5,5,5]),{},[3,3,0,-2,-4]);
+  assert.deepEqual(baht(row),[60,60,-40,-40,-40]);
+});
+
 test("exhaustive five-player score combinations are zero-sum and Never exceed the cap", () => {
   for (let code = 0; code < 5**5; code++) {
     const scores = players.map((_, i) => 2 + (Math.floor(code / (5**i)) % 5));

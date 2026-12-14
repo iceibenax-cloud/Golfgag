@@ -66,6 +66,7 @@ export function rankedHoleAmounts(
   rankAmounts: readonly number[],
   satangPerUnit?: number,
   turbo = false,
+  { splitLossTies = false }: { splitLossTies?: boolean } = {},
 ): RankHoleResult[] {
   if (rankAmounts.length !== players.length || !isRankSchedule(rankAmounts)) return [];
   const orderedHoles = [...holes].sort((a, b) => a.number - b.number);
@@ -85,8 +86,8 @@ export function rankedHoleAmounts(
         indices.forEach((player) => { amounts[player] = slots[0] * multiplier; });
         return null;
       }
-      // Head: split the sum of their original places equally, with no money created.
-      if (slots.at(-1)! >= 0) {
+      // Equal scores share their applicable rank payouts without changing the total.
+      if (slots.at(-1)! >= 0 || (splitLossTies && slots[0] <= 0)) {
         const share = slots.reduce((sum, value) => sum + value, 0) * multiplier / indices.length;
         if (satangPerUnit !== undefined && !Number.isInteger(share)) return "rounding";
         indices.forEach((player) => { amounts[player] = share; });
@@ -210,7 +211,7 @@ export function settleRankedRound(
     const n = /^\d+$/.test(raw) ? Number(raw) : NaN;
     return Number.isSafeInteger(n) && n > 0 ? n : NaN;
   }));
-  const fallback = rankedHoleAmounts(players, ordered, scores, rankAmounts, RANK_UNIT_SATANG);
+  const fallback = rankedHoleAmounts(players, ordered, scores, rankAmounts, RANK_UNIT_SATANG, false, { splitLossTies: true });
   return ordered.map(({ number, par }, i): RankedSettlement => {
     const values = strokes[i];
     const zero = players.map(() => 0);
@@ -228,10 +229,20 @@ export function settleRankedRound(
     if (players.length === 5) {
       const [a, b, c, d, e] = ranked;
       if (a === e) return { hole: number, status: "void", amounts: zero, capped: false };
-      if (a === d) return { hole: number, status: "counted", ...cappedRankPot(place([500, 500, 500, 500, -2000]), factor, capSatang) };
-      if (a === b && b < c && c === e) return { hole: number, status: "counted", ...cappedRankPot(place([3000, 3000, -2000, -2000, -2000]), factor, capSatang) };
+      const headShare = (count: number) =>
+        rankAmounts.slice(0, count).reduce((sum, value) => sum + Math.max(0, value), 0) * RANK_UNIT_SATANG / count;
+      if (a === d) {
+        const share = headShare(4);
+        // The winner slots set the pool. There is only one payer.
+        return { hole: number, status: "counted", ...cappedRankPot(place([share, share, share, share, -1]), factor, capSatang) };
+      }
+      if (a === b && b < c && c === e) {
+        const share = headShare(2);
+        return { hole: number, status: "counted", ...cappedRankPot(place([share, share, -1, -1, -1]), factor, capSatang) };
+      }
       if (a < b && b === d && d < e) {
-        const main = cappedRankPot(place([4000, 0, 0, 0, -4000]), factor, capSatang);
+        const top = rankAmounts[0] * RANK_UNIT_SATANG;
+        const main = cappedRankPot(place([top, 0, 0, 0, -top]), factor, capSatang);
         const middle = order.slice(1, 4);
         for (let next = i + 1; next < ordered.length; next++) {
           const later = strokes[next];
