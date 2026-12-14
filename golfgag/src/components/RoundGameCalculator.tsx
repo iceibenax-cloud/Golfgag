@@ -56,7 +56,7 @@ export function RoundGameCalculator({
         <button data-golf-button="secondary" type="button" onClick={onClose} className="rounded-xl px-3 py-2 text-sm font-semibold">ปิด</button>
       </div>
       <p className="mt-2 text-sm text-gray-600">ใช้สกอร์ที่บันทึกแล้วเท่านั้น ไม่มีการรับเงินหรือโอนเงิน</p>
-      {players.length >= 2 && <fieldset aria-describedby={help} className="mt-4 min-w-0 rounded-xl border border-green-200 p-3">
+      {game === "dogfight" && players.length >= 2 && <fieldset aria-describedby={help} className="mt-4 min-w-0 rounded-xl border border-green-200 p-3">
         <legend className="px-1 text-sm font-bold text-green-900">เลือกคนเล่น ({activePlayers.length}/{players.length})</legend>
         <p id={help} className="mb-2 text-xs text-gray-600">เอาติ๊กออกเฉพาะคนที่ไม่ร่วมเกม สกอร์การ์ดไม่เปลี่ยน</p>
         <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto">
@@ -76,15 +76,15 @@ export function RoundGameCalculator({
           ))}
         </div>
       </fieldset>}
-      {activePlayers.length >= 2 && <label className="mt-4 block text-sm font-semibold">รูปแบบเกม
+      {players.length >= 2 && <label className="mt-4 block text-sm font-semibold">รูปแบบเกม
         <select value={game} onChange={(event) => setGame(event.target.value)} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5">
           <option value="dogfight">หมากัด</option>
           <option value="ranked">ได้–รอด–เสียรายหลุม</option>
         </select>
       </label>}
-      {activePlayers.length < 2 ? (
+      {game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} /> : activePlayers.length < 2 ? (
         <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
-      ) : game === "ranked" ? <RankedRoundGame players={activePlayers} holes={holes} scores={scores} roundId={roundId} scope={scope} /> : (
+      ) : (
         <section className="mt-4 space-y-3">
           <h3 className="font-bold text-green-900">หมากัด · ดวลทุกคู่</h3>
           <label className="block text-sm font-semibold">
