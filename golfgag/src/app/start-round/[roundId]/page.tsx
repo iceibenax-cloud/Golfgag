@@ -52,7 +52,12 @@ function CasualScorecardContent() {
   const [copied, setCopied] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showScorecard, setShowScorecard] = useState(false);
-  const [calculatorScores, setCalculatorScores] = useState<Record<string, string> | null>(null);
+  // Keep the calculator mounted after first opening so changing holes does not reset its settings.
+  const [calculator, setCalculator] = useState<{
+    roundId: string;
+    open: boolean;
+    scores: Record<string, string>;
+  } | null>(null);
 
 
   const [showCourseManager, setShowCourseManager] = useState(false);
@@ -508,7 +513,7 @@ function CasualScorecardContent() {
               {showScorecard ? "ซ่อนสกอร์การ์ด ▲" : "📋 สกอร์การ์ด ▼"}
             </button>
             <button data-golf-button="secondary" type="button" disabled={saving || staleCourse}
-              onClick={() => setCalculatorScores({ ...savedScoresRef.current })}
+              onClick={() => setCalculator({ roundId: round.id, open: true, scores: { ...savedScoresRef.current } })}
               className="col-span-2 rounded-xl px-3 py-3 text-sm font-bold">
               คำนวณเงิน
             </button>
@@ -534,12 +539,13 @@ function CasualScorecardContent() {
     </div>
   </div>
 )}
-        {calculatorScores && !staleCourse && (
-          <RoundGameCalculator key={round.id} roundId={round.id} scope="casual"
+        {calculator?.roundId === round.id && !staleCourse && (
+          <RoundGameCalculator key={JSON.stringify([round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="casual"
             players={players.map((player) => ({ id: player.id, name: player.player_name }))}
             holes={holes}
-            scores={calculatorScores}
-            onClose={() => setCalculatorScores(null)}
+            scores={calculator.scores}
+            open={calculator.open}
+            onClose={() => setCalculator((previous) => previous && { ...previous, open: false })}
           />
         )}
 

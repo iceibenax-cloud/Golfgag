@@ -40,12 +40,13 @@ function makeDraft(rules: Rules, players: GamePlayer[]): Draft {
   };
 }
 
-export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
+export function RankedRoundGame({ players, holes, scores, roundId, scope, active }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
   roundId: string;
   scope: "group" | "casual";
+  active: boolean;
 }) {
   const [rules, setRules] = useState<Rules | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -55,19 +56,20 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let current = true;
     let loading = false;
     async function load(background = false) {
       if (loading) return;
       loading = true;
       try {
         const { data, error } = await supabase.rpc("get_ranked_round_terms", { p_round_id: roundId, p_scope: scope }).single<Rules>();
-        if (!active) return;
+        if (!current) return;
         if (error || !data) throw error ?? new Error("Missing ranked round");
         setRules((previous) => !previous || data.revision >= previous.revision ? data : previous);
         setLoadError(false);
       } catch {
-        if (active && !background) setLoadError(true);
+        if (current && !background) setLoadError(true);
       } finally {
         loading = false;
       }
@@ -76,8 +78,8 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope }: {
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void load(true);
     }, 15000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [roundId, scope, attempt]);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [active, roundId, scope, attempt]);
 
   function reload() {
     setRules(null);

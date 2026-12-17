@@ -26,7 +26,7 @@ test("Best 1, 2 and 3 compare corresponding best positions across all three team
   assert.deepEqual(row([[9,4,8],[7,6,5],[8,6,7]],3), row(cards,3));
 });
 
-test("team order is based on weighted wins; birdie 2, eagle 3, HIO 10 on any par without stacking", () => {
+test("team order is based on weighted wins; birdie 2, eagle 3, albatross 4, HIO 10 without stacking", () => {
   assert.deepEqual(row([[3],[4],[5]]).points,[4,1,0]);
   assert.deepEqual(row([[2],[3],[4]]).points,[6,2,0]);
   assert.deepEqual(row([[1],[2],[3]],1,0,2000,3).points,[20,2,0]);
@@ -98,4 +98,68 @@ test("person settlement applies each win multiplier to the two paired players, n
   const even=settleBestTeamRound(tiedTeams,[hole],tiedScores,{...opts,settlement:"person"})[0];
   assert.deepEqual(even.units,[0,0]);
   assert.deepEqual(even.pairs.map((x)=>x.units),[1,-1]);
+});
+
+test("optional turbo doubles each winning pair on the configured holes only", () => {
+  const cards = [[3,6], [4,5]];
+  const { teams } = inputs(cards, 9);
+  const holes = [8,9,18].map(number => ({ number, par: 4 }));
+  const scores = Object.assign({}, ...holes.map(({number}) => inputs(cards,number).scores));
+  const opts = { best:2, payout:0, unitSatang:2000, settlement:"person", turboHoles:[9,18] };
+  const rows = settleBestTeamRound(teams, holes, scores, opts);
+  assert.deepEqual(rows.map(r=>r.points), [[2,1],[4,2],[4,2]]);
+  assert.deepEqual(rows.map(r=>r.pairs.map(p=>p.units)), [[2,-1],[4,-2],[4,-2]]);
+  assert.deepEqual(rows.map(r=>r.satang), [[2000,-2000],[4000,-4000],[4000,-4000]]);
+  assert.deepEqual(rows[1].bonuses, [{playerId:"0_0",multiplier:2}]);
+});
+
+test("team mode can stack the winning team's best scoring bonus with turbo without changing ranking", () => {
+  const { teams, scores } = inputs([[2,6], [3,5]], 9);
+  const holes = [{ number:9,par:4 }];
+  const opts = { best:2,payout:0,unitSatang:2000,turboHoles:[9] };
+  const [ordinary] = settleBestTeamRound(teams,holes,scores,opts);
+  const [bonus] = settleBestTeamRound(teams,holes,scores,{...opts,applyTeamBonus:true});
+  assert.deepEqual(ordinary.points,[6,2]);
+  assert.deepEqual(bonus.points,ordinary.points);
+  assert.deepEqual(ordinary.satang,[4000,-4000]);
+  assert.deepEqual(bonus.satang,[12000,-12000]);
+  const ace = inputs([[1],[2]],9);
+  const [aceRow] = settleBestTeamRound(ace.teams,holes,ace.scores,{...opts,best:1,applyTeamBonus:true});
+  assert.equal(aceRow.teamBonusMultiplier,10);
+  assert.deepEqual(aceRow.satang,[40000,-40000]);
+});
+
+test("three-team turbos and scoring bonuses preserve shared tied payouts and balanced totals", () => {
+  const holes = [{number:9,par:4}];
+  const opts = {best:1, payout:2,unitSatang:1001,turboHoles:[9],applyTeamBonus:true};
+  const tied = inputs([[3],[3],[5]],9);
+  const [tieRow]=settleBestTeamRound(tied.teams,holes,tied.scores,opts);
+  assert.deepEqual(tieRow.points,[4,4,0]);
+  assert.deepEqual(tieRow.satang,[3003,3003,-6006]);
+  for (let a=1; a<=7; a++) for (let b=1;b<=7;b++) for (let c=1;c<=7;c++) {
+    const { teams, scores } = inputs([[a],[b],[c]],9);
+    const [result] = settleBestTeamRound(teams,holes,scores,opts);
+    assert.equal(result.satang.reduce((sum,n)=>sum+n,0),0);
+  }
+  for (const [status, cards] of [["void",[[3],[3],[3]]],["incomplete",[[3],[null],[5]]]]) {
+    const { teams, scores } = inputs(cards,9);
+    const [result] = settleBestTeamRound(teams,holes,scores,opts);
+    assert.equal(result.status,status);
+    assert.deepEqual(result.satang,[0,0,0]);
+  }
+});
+
+test("albatross wins at four, hole-in-one overrides albatross, and both can stack with turbo", () => {
+  for (const [cards,par,points,label] of [
+    [[[2],[4]],5,8,4],
+    [[[1],[3]],4,20,10],
+  ]) {
+    const {teams,scores}=inputs(cards,9);
+    const [result]=settleBestTeamRound(teams,[{number:9,par}],scores,{
+      best:1,payout:0,unitSatang:2000,settlement:"person",turboHoles:[9],
+    });
+    assert.deepEqual(result.points,[points,0]);
+    assert.deepEqual(result.bonuses,[{playerId:"0_0",multiplier:label}]);
+    assert.deepEqual(result.satang,[points*2000,-points*2000]);
+  }
 });
