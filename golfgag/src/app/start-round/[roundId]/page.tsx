@@ -39,6 +39,7 @@ function CasualScorecardContent() {
     ? String(rawRoundId[0] || "")
     : String(rawRoundId || "");
 
+  const [calculatorAccountId, setCalculatorAccountId] = useState<string | null>(null);
   const [round, setRound] = useState<CasualRound | null>(null);
   const [players, setPlayers] = useState<CasualPlayer[]>([]);
   const [holes, setHoles] = useState<Hole[]>([]);
@@ -78,11 +79,10 @@ function CasualScorecardContent() {
     setLoading(true);
     setMessage("");
 
-    const { data: roundData, error: roundError } = await supabase
-      .from("casual_rounds")
-      .select("*")
-      .eq("id", roundId)
-      .maybeSingle();
+    const [{ data: roundData, error: roundError }, { data: account }] = await Promise.all([
+      supabase.from("casual_rounds").select("*").eq("id", roundId).maybeSingle(),
+      supabase.auth.getUser().catch(() => ({ data: null })),
+    ]);
 
     if (roundError) {
       setMessage(`โหลดข้อมูลรอบไม่สำเร็จ: ${roundError.message}`);
@@ -106,6 +106,7 @@ function CasualScorecardContent() {
       hole_pars: Array.isArray(roundData.hole_pars) ? roundData.hole_pars : null,
     };
 
+    setCalculatorAccountId(account?.user?.id ?? null);
     setRound(normalizedRound);
     setStaleCourse(false);
 
@@ -540,10 +541,11 @@ function CasualScorecardContent() {
   </div>
 )}
         {calculator?.roundId === round.id && !staleCourse && (
-          <RoundGameCalculator key={JSON.stringify([round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="casual"
+          <RoundGameCalculator key={JSON.stringify([calculatorAccountId, round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="casual"
             players={players.map((player) => ({ id: player.id, name: player.player_name }))}
             holes={holes}
             scores={calculator.scores}
+            accountId={calculatorAccountId}
             open={calculator.open}
             onClose={() => setCalculator((previous) => previous && { ...previous, open: false })}
           />
