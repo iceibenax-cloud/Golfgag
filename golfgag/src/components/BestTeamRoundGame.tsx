@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BEST_PAYOUTS, settleBestTeamRound, type Best, type BestPayout, type BestTeam } from "@/lib/bestTeamRound";
-import { parseBaht, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
+import { isTurboHole, parseBaht, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 import { formatRoundGameShare } from "@/lib/roundGameShare";
 import { RoundGameShareButton } from "@/components/RoundGameShareButton";
 
@@ -12,6 +12,7 @@ const fmt = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 const signed = (value: number) => (value > 0 ? "+" : "") + fmt.format(value || 0);
 const input = "mt-1 w-full rounded-xl border border-gray-300 p-2";
 const three = [1, 2, 3] as const;
+const bonusLabels: Record<number, string> = { 2: "เบอร์ดี้", 3: "อีเกิล", 10: "โฮลอินวัน" };
 
 export function BestTeamRoundGame({ players, holes, scores }: {
   players: GamePlayer[];
@@ -26,12 +27,16 @@ export function BestTeamRoundGame({ players, holes, scores }: {
   const [best, setBest] = useState<Best>(1);
   const [payout, setPayout] = useState<BestPayout>(0);
   const [price, setPrice] = useState("");
+  const [turbo, setTurbo] = useState(false);
+  const [applyTeamBonus, setApplyTeamBonus] = useState(false);
+  const availableTurboHoles = holes.filter(({ number }) => isTurboHole(number)).map(({ number }) => number);
+  const turboHoles = turbo ? availableTurboHoles : [];
   const [assignments, setAssignments] = useState<Record<string, BestTeam>>({});
   const teams = indices.map((i) => players.filter(({ id }) => assignments[id] === i));
   const priceSatang = parseBaht(price);
   const invalidPrice = price.trim() !== "" && (!priceSatang || priceSatang < 1);
   const ready = teams.every((team) => team.length === size) && !invalidPrice;
-  const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null, settlement: perPerson ? "person" : "hole" }) : [];
+  const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null, settlement: perPerson ? "person" : "hole", turboHoles, applyTeamBonus: !perPerson && applyTeamBonus }) : [];
   const counted = rows.filter((r) => r.status === "settled");
   const voidCount = rows.filter((r) => r.status === "void").length;
   const totals = indices.map((i) => ({
@@ -54,6 +59,8 @@ export function BestTeamRoundGame({ players, holes, scores }: {
     totals: perPerson ? playerTotals.map((player) => ({ ...player, name: player.team + " · " + player.name })) : totals,
     notes: [
       (perPerson ? "คิดตามคู่คน" : "อัตรา " + (count === 2 ? "1 : −1" : BEST_PAYOUTS[payout].label)) + (priceSatang ? " · " + fmt.format(priceSatang / 100) + " บาท/หน่วย" : ""),
+      ...(turboHoles.length ? ["เทอร์โบหลุม " + turboHoles.join("/") + " ×2"] : []),
+      ...(!perPerson && applyTeamBonus ? ["คูณยอดด้วยโบนัสสูงสุดของทีมชนะ"] : []),
       ...teams.map((team,i) => names[i] + ": " + team.map(({ name }) => name).join(", ")),
     ],
   }) : "";
@@ -124,11 +131,19 @@ export function BestTeamRoundGame({ players, holes, scores }: {
       <input className={input} type="text" maxLength={9} inputMode="decimal" placeholder="เว้นว่างเพื่อดูเฉพาะหน่วย"
         value={price} onChange={(event) => setPrice(event.target.value)} aria-invalid={invalidPrice} />
     </label>
+    {availableTurboHoles.length > 0 && <label className="flex min-h-10 items-center gap-2 text-sm">
+      <input type="checkbox" checked={turbo} onChange={(event) => setTurbo(event.target.checked)} />
+      เทอร์โบหลุม {availableTurboHoles.join("/")} ×2
+    </label>}
+    {!perPerson && <label className="flex min-h-10 items-center gap-2 text-sm">
+      <input type="checkbox" checked={applyTeamBonus} onChange={(event) => setApplyTeamBonus(event.target.checked)} />
+      คูณยอดด้วยโบนัสสูงสุดของทีมชนะ
+    </label>}
     {invalidPrice && <p className="text-xs text-red-800">ระบุราคาตั้งแต่ 0.01 ถึง 999,999.99 บาท</p>}
     {count === 2 && <p className="text-xs text-gray-600">{perPerson
       ? "คู่ที่ชนะได้ 1 หน่วยตามตัวคูณ คนที่แพ้คู่นั้นเสียเท่ากัน ถ้าเพื่อนร่วมทีมสกอร์เท่ากัน ใช้ลำดับรายชื่อด้านบนจัดคู่"
-      : "รวมแต้มทุกคู่ในหลุมก่อนตัดสิน ทีมชนะ +1 หน่วย ทีมแพ้ −1 หน่วย ถ้าแต้มทีมเสมอให้ยกหลุม"}</p>}
-    <p className="text-xs text-gray-600">เทียบอันดับสกอร์ทุกคู่ทีมในแต่ละหลุม ชนะ +1 แต้ม · เบอร์ดี้ ×2 · อีเกิล ×3 · โฮลอินวัน ×10 ไม่คูณซ้อน · แต้มทีมเสมอแบ่งหน่วยเท่ากัน</p>
+      : "รวมแต้มทุกคู่ในหลุมก่อนตัดสิน ทีมชนะเริ่มที่ +1 หน่วย ทีมแพ้ −1 หน่วย ถ้าแต้มทีมเสมอให้ยกหลุม"}</p>}
+    <p className="text-xs text-gray-600">เทียบอันดับสกอร์ทุกคู่ทีมในแต่ละหลุม ชนะ +1 แต้ม · เบอร์ดี้ ×2 · อีเกิล ×3 · โฮลอินวัน ×10 · ใช้โบนัสสกอร์อย่างเดียวต่อคู่ และคูณซ้อนกับเทอร์โบได้ · แต้มทีมเสมอแบ่งหน่วยเท่ากัน</p>
     {!ready ? <p className="text-sm text-gray-700">จัดทีมให้ครบทีมละ {size} คน และตรวจราคา (ถ้ากรอก)</p> : <>
       <p className="text-sm text-gray-700">คิดยอด {counted.length}/{holes.length} หลุม{voidCount > 0 ? " · ยก " + voidCount + " หลุม" : ""}</p>
       <ul className="divide-y divide-green-100 rounded-xl bg-green-50 px-3">
@@ -152,6 +167,11 @@ export function BestTeamRoundGame({ players, holes, scores }: {
         <div className="space-y-2">
           {rows.filter((r) => r.status !== "incomplete").map((row) => <div key={row.hole} className="rounded-xl border border-green-100 px-2 py-2">
             <p className="font-semibold">หลุม {row.hole}{row.status === "void" && " · ยกหลุม"}</p>
+            {row.turboMultiplier === 2 && <p className="text-xs font-semibold text-green-900">เทอร์โบ ×2</p>}
+            {row.teamBonusMultiplier > 1 && <p className="text-xs font-semibold text-green-900">คูณยอดทีม ×{row.teamBonusMultiplier}</p>}
+            {row.bonuses.map(({ playerId, multiplier }) => <p key={playerId} className="text-xs text-green-900">
+              {playerNames.get(playerId)} · {bonusLabels[multiplier]} ×{multiplier}
+            </p>)}
             <div className={count === 2 ? "grid grid-cols-2 gap-1 text-xs" : "grid grid-cols-3 gap-1 text-xs"}>
               {indices.map((i) => <p key={i}>{names[i]}: {row.points[i]} แต้ม<br/>{signed(row.units[i])} หน่วย{row.satang && <><br/>{signed(row.satang[i] / 100)} บาท</>}</p>)}
             </div>

@@ -19,6 +19,9 @@ type Row = {
   units: number[];
   satang: number[] | null;
   pairs: BestPair[];
+  bonuses: { playerId: string; multiplier: number }[];
+  turboMultiplier: 1 | 2;
+  teamBonusMultiplier: number;
 };
 
 function winPoints(strokes: number, par: number) {
@@ -46,7 +49,12 @@ export function settleBestTeamRound(
   teams: ReadonlyArray<readonly string[]>,
   holes: readonly GameHole[],
   scores: GameScores,
-  { best, payout, unitSatang, settlement = "hole" }: { best: Best; payout: BestPayout; unitSatang: number | null; settlement?: "hole" | "person" },
+  { best, payout, unitSatang, settlement = "hole", turboHoles = [], applyTeamBonus = false }: {
+    best: Best; payout: BestPayout; unitSatang: number | null;
+    settlement?: "hole" | "person";
+    turboHoles?: readonly number[];
+    applyTeamBonus?: boolean;
+  },
 ): Row[] {
   const ids = teams.flat();
   const n = teams.length;
@@ -64,18 +72,29 @@ export function settleBestTeamRound(
     const points = teams.map(() => 0);
     const quarters = teams.map(() => 0);
     const pairs: BestPair[] = [];
+    const turboMultiplier = turboHoles.includes(number) ? 2 : 1;
+    const teamBonuses = teams.map(() => 1);
+    const winningBonuses = new Map<string, number>();
+    let teamBonusMultiplier = 1;
     const row = (status: Row["status"]): Row => ({
-      hole: number, status, points, pairs, units: quarters.map((q) => q / 4 || 0),
+      hole: number, status, points, pairs, turboMultiplier, teamBonusMultiplier,
+      bonuses: Array.from(winningBonuses, ([playerId, multiplier]) => ({ playerId, multiplier })),
+      units: quarters.map((q) => q / 4 || 0),
       satang: unitSatang === null ? null : roundTransfers(quarters, unitSatang),
     });
     if (strokes.some((team) => team.some(({ strokes }) => !Number.isFinite(strokes)))) return row("incomplete");
     strokes.forEach((team) => team.sort((a,b) => a.strokes-b.strokes));
     for (let a=0; a<n; a++) for (let b=a+1; b<n; b++) for (let r=0; r<best; r++) {
       const left = strokes[a][r], right = strokes[b][r];
-      const signed = left.strokes < right.strokes ? winPoints(left.strokes, par)
-        : right.strokes < left.strokes ? -winPoints(right.strokes, par) : 0;
-      if (signed > 0) points[a] += signed;
-      if (signed < 0) points[b] -= signed;
+      const winner = left.strokes < right.strokes ? { team: a, player: left, sign: 1 }
+        : right.strokes < left.strokes ? { team: b, player: right, sign: -1 } : null;
+      const bonus = winner ? winPoints(winner.player.strokes, par) : 1;
+      const signed = winner ? winner.sign * bonus * turboMultiplier : 0;
+      if (winner) {
+        points[winner.team] += Math.abs(signed);
+        teamBonuses[winner.team] = Math.max(teamBonuses[winner.team], bonus);
+        if (bonus > 1) winningBonuses.set(winner.player.id, bonus);
+      }
       if (n === 2 && settlement === "person") pairs.push({ left: left.id, right: right.id, units: signed });
     }
     if (n === 2 && settlement === "person") {
@@ -86,11 +105,14 @@ export function settleBestTeamRound(
     }
     if (points.every((p) => p === points[0])) return row("void");
     const order = points.map((_,i) => i).sort((a,b) => points[b]-points[a]);
+    if (applyTeamBonus) {
+      teamBonusMultiplier = Math.max(...order.filter((i) => points[i] === points[order[0]]).map((i) => teamBonuses[i]));
+    }
     for (let start=0; start<n;) {
       let stop=start+1;
       while (stop<n && points[order[stop]] === points[order[start]]) stop++;
       const halves = schedule.slice(start,stop).reduce<number>((a,b) => a+b,0);
-      for (let r=start; r<stop; r++) quarters[order[r]] = halves * (2 / (stop-start));
+      for (let r=start; r<stop; r++) quarters[order[r]] = halves * (2 / (stop-start)) * turboMultiplier * teamBonusMultiplier;
       start=stop;
     }
     return row("settled");

@@ -99,3 +99,52 @@ test("person settlement applies each win multiplier to the two paired players, n
   assert.deepEqual(even.units,[0,0]);
   assert.deepEqual(even.pairs.map((x)=>x.units),[1,-1]);
 });
+
+test("optional turbo doubles each winning pair on the configured holes only", () => {
+  const cards = [[3,6], [4,5]];
+  const { teams } = inputs(cards, 9);
+  const holes = [8,9,18].map(number => ({ number, par: 4 }));
+  const scores = Object.assign({}, ...holes.map(({number}) => inputs(cards,number).scores));
+  const opts = { best:2, payout:0, unitSatang:2000, settlement:"person", turboHoles:[9,18] };
+  const rows = settleBestTeamRound(teams, holes, scores, opts);
+  assert.deepEqual(rows.map(r=>r.points), [[2,1],[4,2],[4,2]]);
+  assert.deepEqual(rows.map(r=>r.pairs.map(p=>p.units)), [[2,-1],[4,-2],[4,-2]]);
+  assert.deepEqual(rows.map(r=>r.satang), [[2000,-2000],[4000,-4000],[4000,-4000]]);
+  assert.deepEqual(rows[1].bonuses, [{playerId:"0_0",multiplier:2}]);
+});
+
+test("team mode can stack the winning team's best scoring bonus with turbo without changing ranking", () => {
+  const { teams, scores } = inputs([[2,6], [3,5]], 9);
+  const holes = [{ number:9,par:4 }];
+  const opts = { best:2,payout:0,unitSatang:2000,turboHoles:[9] };
+  const [ordinary] = settleBestTeamRound(teams,holes,scores,opts);
+  const [bonus] = settleBestTeamRound(teams,holes,scores,{...opts,applyTeamBonus:true});
+  assert.deepEqual(ordinary.points,[6,2]);
+  assert.deepEqual(bonus.points,ordinary.points);
+  assert.deepEqual(ordinary.satang,[4000,-4000]);
+  assert.deepEqual(bonus.satang,[12000,-12000]);
+  const ace = inputs([[1],[2]],9);
+  const [aceRow] = settleBestTeamRound(ace.teams,holes,ace.scores,{...opts,best:1,applyTeamBonus:true});
+  assert.equal(aceRow.teamBonusMultiplier,10);
+  assert.deepEqual(aceRow.satang,[40000,-40000]);
+});
+
+test("three-team turbos and scoring bonuses preserve shared tied payouts and balanced totals", () => {
+  const holes = [{number:9,par:4}];
+  const opts = {best:1, payout:2,unitSatang:1001,turboHoles:[9],applyTeamBonus:true};
+  const tied = inputs([[3],[3],[5]],9);
+  const [tieRow]=settleBestTeamRound(tied.teams,holes,tied.scores,opts);
+  assert.deepEqual(tieRow.points,[4,4,0]);
+  assert.deepEqual(tieRow.satang,[3003,3003,-6006]);
+  for (let a=1; a<=7; a++) for (let b=1;b<=7;b++) for (let c=1;c<=7;c++) {
+    const { teams, scores } = inputs([[a],[b],[c]],9);
+    const [result] = settleBestTeamRound(teams,holes,scores,opts);
+    assert.equal(result.satang.reduce((sum,n)=>sum+n,0),0);
+  }
+  for (const [status, cards] of [["void",[[3],[3],[3]]],["incomplete",[[3],[null],[5]]]]) {
+    const { teams, scores } = inputs(cards,9);
+    const [result] = settleBestTeamRound(teams,holes,scores,opts);
+    assert.equal(result.status,status);
+    assert.deepEqual(result.satang,[0,0,0]);
+  }
+});
