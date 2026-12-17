@@ -12,7 +12,7 @@ const fmt = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 const signed = (value: number) => (value > 0 ? "+" : "") + fmt.format(value || 0);
 const input = "mt-1 w-full rounded-xl border border-gray-300 p-2";
 const three = [1, 2, 3] as const;
-const bonusLabels: Record<number, string> = { 2: "เบอร์ดี้", 3: "อีเกิล", 10: "โฮลอินวัน" };
+const bonusLabels: Record<number, string> = { 2: "เบอร์ดี้", 3: "อีเกิล", 4: "อัลบาทรอส", 10: "โฮลอินวัน" };
 
 export function BestTeamRoundGame({ players, holes, scores }: {
   players: GamePlayer[];
@@ -143,7 +143,7 @@ export function BestTeamRoundGame({ players, holes, scores }: {
     {count === 2 && <p className="text-xs text-gray-600">{perPerson
       ? "คู่ที่ชนะได้ 1 หน่วยตามตัวคูณ คนที่แพ้คู่นั้นเสียเท่ากัน ถ้าเพื่อนร่วมทีมสกอร์เท่ากัน ใช้ลำดับรายชื่อด้านบนจัดคู่"
       : "รวมแต้มทุกคู่ในหลุมก่อนตัดสิน ทีมชนะเริ่มที่ +1 หน่วย ทีมแพ้ −1 หน่วย ถ้าแต้มทีมเสมอให้ยกหลุม"}</p>}
-    <p className="text-xs text-gray-600">เทียบอันดับสกอร์ทุกคู่ทีมในแต่ละหลุม ชนะ +1 แต้ม · เบอร์ดี้ ×2 · อีเกิล ×3 · โฮลอินวัน ×10 · ใช้โบนัสสกอร์อย่างเดียวต่อคู่ และคูณซ้อนกับเทอร์โบได้ · แต้มทีมเสมอแบ่งหน่วยเท่ากัน</p>
+    <p className="text-xs text-gray-600">เทียบอันดับสกอร์ทุกคู่ทีมในแต่ละหลุม ชนะ +1 แต้ม · เบอร์ดี้ ×2 · อีเกิล ×3 · อัลบาทรอส ×4 · โฮลอินวัน ×10 · ใช้โบนัสสกอร์อย่างเดียวต่อคู่ และคูณซ้อนกับเทอร์โบได้ · แต้มทีมเสมอแบ่งหน่วยเท่ากัน</p>
     {!ready ? <p className="text-sm text-gray-700">จัดทีมให้ครบทีมละ {size} คน และตรวจราคา (ถ้ากรอก)</p> : <>
       <p className="text-sm text-gray-700">คิดยอด {counted.length}/{holes.length} หลุม{voidCount > 0 ? " · ยก " + voidCount + " หลุม" : ""}</p>
       <ul className="divide-y divide-green-100 rounded-xl bg-green-50 px-3">

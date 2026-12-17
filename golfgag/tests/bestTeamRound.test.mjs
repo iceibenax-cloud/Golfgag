@@ -26,7 +26,7 @@ test("Best 1, 2 and 3 compare corresponding best positions across all three team
   assert.deepEqual(row([[9,4,8],[7,6,5],[8,6,7]],3), row(cards,3));
 });
 
-test("team order is based on weighted wins; birdie 2, eagle 3, HIO 10 on any par without stacking", () => {
+test("team order is based on weighted wins; birdie 2, eagle 3, albatross 4, HIO 10 without stacking", () => {
   assert.deepEqual(row([[3],[4],[5]]).points,[4,1,0]);
   assert.deepEqual(row([[2],[3],[4]]).points,[6,2,0]);
   assert.deepEqual(row([[1],[2],[3]],1,0,2000,3).points,[20,2,0]);
@@ -146,5 +146,20 @@ test("three-team turbos and scoring bonuses preserve shared tied payouts and bal
     const [result] = settleBestTeamRound(teams,holes,scores,opts);
     assert.equal(result.status,status);
     assert.deepEqual(result.satang,[0,0,0]);
+  }
+});
+
+test("albatross wins at four, hole-in-one overrides albatross, and both can stack with turbo", () => {
+  for (const [cards,par,points,label] of [
+    [[[2],[4]],5,8,4],
+    [[[1],[3]],4,20,10],
+  ]) {
+    const {teams,scores}=inputs(cards,9);
+    const [result]=settleBestTeamRound(teams,[{number:9,par}],scores,{
+      best:1,payout:0,unitSatang:2000,settlement:"person",turboHoles:[9],
+    });
+    assert.deepEqual(result.points,[points,0]);
+    assert.deepEqual(result.bonuses,[{playerId:"0_0",multiplier:label}]);
+    assert.deepEqual(result.satang,[points*2000,-points*2000]);
   }
 });

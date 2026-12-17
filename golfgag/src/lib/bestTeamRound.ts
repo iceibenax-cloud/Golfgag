@@ -26,6 +26,7 @@ type Row = {
 
 function winPoints(strokes: number, par: number) {
   if (strokes === 1) return 10;
+  if (strokes === par - 3) return 4;
   if (strokes === par - 2) return 3;
   if (strokes === par - 1) return 2;
   return 1;
