@@ -89,7 +89,7 @@ export function BestTeamRoundGame({ players, holes, scores }: {
         </select>
       </label>
     </div>
-    <p className="text-xs text-gray-600">เลือกทีมให้ครบ คนที่ไม่ร่วมเกมเลือก “ไม่เล่น” การจัดทีมและราคาใช้สำหรับการคำนวณครั้งนี้เท่านั้น</p>
+    <p className="text-xs text-gray-600">เลือกทีมให้ครบ คนที่ไม่ร่วมเกมเลือก “ไม่เล่น” ทีมและราคาจะคงอยู่เมื่อปิดแล้วเปิดเครื่องคำนวณอีกครั้งในหน้านี้</p>
     <div className={count === 2 ? "grid grid-cols-2 gap-1 text-center text-xs" : "grid grid-cols-3 gap-1 text-center text-xs"} aria-label="จำนวนคนในแต่ละทีม">
       {teams.map((team,i) => <p key={i} className="rounded-lg bg-green-50 py-2 font-semibold">{names[i]}: {team.length}/{size}</p>)}
     </div>

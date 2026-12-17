@@ -11,11 +11,12 @@ import { BestTeamRoundGame } from "@/components/BestTeamRoundGame";
 const money = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 
 export function RoundGameCalculator({
-  players, holes, scores, onClose, roundId, scope,
+  players, holes, scores, open, onClose, roundId, scope,
 }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
+  open: boolean;
   onClose: () => void;
   roundId: string;
   scope: "group" | "casual";
@@ -45,10 +46,11 @@ export function RoundGameCalculator({
   }) : "";
 
   useEffect(() => {
+    if (!open) return;
     const dialog = ref.current;
     dialog?.showModal();
     return () => dialog?.close();
-  }, []);
+  }, [open]);
 
   return (
     <dialog ref={ref} aria-labelledby={title} onCancel={(event) => { event.preventDefault(); onClose(); }} className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl bg-white p-4 text-gray-900 shadow-xl backdrop:bg-black/50">
@@ -84,7 +86,7 @@ export function RoundGameCalculator({
           <option value="best">Best 1 / 2 / 3 · 2 หรือ 3 ทีม</option>
         </select>
       </label>}
-      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} /> : activePlayers.length < 2 ? (
+      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} active={open} /> : activePlayers.length < 2 ? (
         <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
       ) : (
         <section className="mt-4 space-y-3">
