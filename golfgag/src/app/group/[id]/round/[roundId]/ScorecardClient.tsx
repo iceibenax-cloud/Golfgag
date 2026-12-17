@@ -52,6 +52,7 @@ export default function ScorecardClient({
   groupId: string;
   roundId: string;
 }) {
+  const [calculatorAccountId, setCalculatorAccountId] = useState<string | null>(null);
   const [round, setRound] = useState<RoundData | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [holes, setHoles] = useState<Hole[]>([]);
@@ -276,6 +277,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
 
       const owner = groupData.owner_id === userId;
       const canManage = owner || roundData.created_by === userId;
+      setCalculatorAccountId(userId);
       setRound(roundData as RoundData);
       setIsOwner(owner);
       setCanChangeCourse(canManage);
@@ -1032,10 +1034,11 @@ async function saveManagedPlayers() {
   </div>
 )}
         {calculator?.roundId === round.id && !staleCourse && (
-          <RoundGameCalculator key={JSON.stringify([round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="group"
+          <RoundGameCalculator key={JSON.stringify([calculatorAccountId, round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="group"
             players={players.map((player) => ({ id: player.id, name: player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ" }))}
             holes={holes}
             scores={calculator.scores}
+            accountId={calculatorAccountId}
             open={calculator.open}
             onClose={() => setCalculator((previous) => previous && { ...previous, open: false })}
           />

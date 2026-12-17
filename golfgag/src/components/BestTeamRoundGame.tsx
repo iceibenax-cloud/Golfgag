@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BEST_PAYOUTS, settleBestTeamRound, type Best, type BestPayout, type BestTeam } from "@/lib/bestTeamRound";
 import { isTurboHole, parseBaht, type GameHole, type GamePlayer, type GameScores } from "@/lib/roundGameTotals";
 import { formatRoundGameShare } from "@/lib/roundGameShare";
 import { RoundGameShareButton } from "@/components/RoundGameShareButton";
+
+import { readBestPreferences, readCalculatorPreferences, writeCalculatorPreferences } from "@/lib/roundCalculatorPreferences";
 
 const names = ["ทีม A", "ทีม B", "ทีม C"];
 const teamIndices = [0, 1, 2] as const;
@@ -14,24 +16,29 @@ const input = "mt-1 w-full rounded-xl border border-gray-300 p-2";
 const three = [1, 2, 3] as const;
 const bonusLabels: Record<number, string> = { 2: "เบอร์ดี้", 3: "อีเกิล", 4: "อัลบาทรอส", 10: "โฮลอินวัน" };
 
-export function BestTeamRoundGame({ players, holes, scores }: {
+export function BestTeamRoundGame({ players, holes, scores, preferenceKey }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
+  preferenceKey: string | null;
 }) {
-  const [count, setCount] = useState<2 | 3>(players.length >= 3 ? 3 : 2);
+  const [initial] = useState(() => readBestPreferences(readCalculatorPreferences(preferenceKey), players.map(({ id }) => id)));
+  const [count, setCount] = useState(initial.count);
   const indices = teamIndices.slice(0, count);
-  const [method, setMethod] = useState<"person" | "hole">("person");
+  const [method, setMethod] = useState<"person" | "hole">(initial.method);
   const perPerson = count === 2 && method === "person";
-  const [size, setSize] = useState(1);
-  const [best, setBest] = useState<Best>(1);
-  const [payout, setPayout] = useState<BestPayout>(0);
-  const [price, setPrice] = useState("");
-  const [turbo, setTurbo] = useState(false);
-  const [applyTeamBonus, setApplyTeamBonus] = useState(false);
+  const [size, setSize] = useState(initial.size);
+  const [best, setBest] = useState<Best>(initial.best);
+  const [payout, setPayout] = useState<BestPayout>(initial.payout);
+  const [price, setPrice] = useState(initial.price);
+  const [turbo, setTurbo] = useState(initial.turbo);
+  const [applyTeamBonus, setApplyTeamBonus] = useState(initial.applyTeamBonus);
   const availableTurboHoles = holes.filter(({ number }) => isTurboHole(number)).map(({ number }) => number);
   const turboHoles = turbo ? availableTurboHoles : [];
-  const [assignments, setAssignments] = useState<Record<string, BestTeam>>({});
+  const [assignments, setAssignments] = useState(initial.assignments);
+  useEffect(() => {
+    writeCalculatorPreferences(preferenceKey, { count, method, size, best, payout, price, turbo, applyTeamBonus, assignments });
+  }, [preferenceKey, count, method, size, best, payout, price, turbo, applyTeamBonus, assignments]);
   const teams = indices.map((i) => players.filter(({ id }) => assignments[id] === i));
   const priceSatang = parseBaht(price);
   const invalidPrice = price.trim() !== "" && (!priceSatang || priceSatang < 1);
@@ -96,7 +103,7 @@ export function BestTeamRoundGame({ players, holes, scores }: {
         </select>
       </label>
     </div>
-    <p className="text-xs text-gray-600">เลือกทีมให้ครบ คนที่ไม่ร่วมเกมเลือก “ไม่เล่น” ทีมและราคาจะคงอยู่เมื่อปิดแล้วเปิดเครื่องคำนวณอีกครั้งในหน้านี้</p>
+    <p className="text-xs text-gray-600">เลือกทีมให้ครบ คนที่ไม่ร่วมเกมเลือก “ไม่เล่น” ทีมและราคาจะถูกจำไว้สำหรับรอบนี้บนเครื่องนี้</p>
     <div className={count === 2 ? "grid grid-cols-2 gap-1 text-center text-xs" : "grid grid-cols-3 gap-1 text-center text-xs"} aria-label="จำนวนคนในแต่ละทีม">
       {teams.map((team,i) => <p key={i} className="rounded-lg bg-green-50 py-2 font-semibold">{names[i]}: {team.length}/{size}</p>)}
     </div>

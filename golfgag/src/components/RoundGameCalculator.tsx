@@ -8,15 +8,18 @@ import { RoundGameShareButton } from "@/components/RoundGameShareButton";
 import { RankedRoundGame } from "@/components/RankedRoundGame";
 import { BestTeamRoundGame } from "@/components/BestTeamRoundGame";
 
+import { calculatorPreferenceKey, readCalculatorPreferences, readMainPreferences, writeCalculatorPreferences, type CalculatorMode } from "@/lib/roundCalculatorPreferences";
+
 const money = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 
 export function RoundGameCalculator({
-  players, holes, scores, open, onClose, roundId, scope,
+  players, holes, scores, open, onClose, roundId, scope, accountId,
 }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
   open: boolean;
+  accountId: string | null;
   onClose: () => void;
   roundId: string;
   scope: "group" | "casual";
@@ -24,12 +27,18 @@ export function RoundGameCalculator({
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
   const help = useId();
-  const [selectedIds, setSelectedIds] = useState(() => new Set(players.map(({ id }) => id)));
+  const playerIds = players.map(({ id }) => id);
+  const key = calculatorPreferenceKey(accountId, scope, roundId, playerIds);
+  const [initial] = useState(() => readMainPreferences(readCalculatorPreferences(key), playerIds));
+  const [selectedIds, setSelectedIds] = useState(() => new Set(initial.selectedIds));
   const activePlayers = players.filter(({ id }) => selectedIds.has(id));
-  const [game, setGame] = useState("dogfight");
-  const [rate, setRate] = useState("");
-  const [birdieDouble, setBirdieDouble] = useState(true);
-  const [turbo, setTurbo] = useState(false);
+  const [game, setGame] = useState(initial.game);
+  const [rate, setRate] = useState(initial.rate);
+  const [birdieDouble, setBirdieDouble] = useState(initial.birdieDouble);
+  const [turbo, setTurbo] = useState(initial.turbo);
+  useEffect(() => {
+    writeCalculatorPreferences(key, { selectedIds: [...selectedIds], game, rate, birdieDouble, turbo });
+  }, [key, selectedIds, game, rate, birdieDouble, turbo]);
   const satang = parseBaht(rate);
   const { points, counted } = dogfightTotals(activePlayers, holes, scores, { birdieDouble, turbo });
 
@@ -59,6 +68,7 @@ export function RoundGameCalculator({
         <button data-golf-button="secondary" type="button" onClick={onClose} className="rounded-xl px-3 py-2 text-sm font-semibold">ปิด</button>
       </div>
       <p className="mt-2 text-sm text-gray-600">ใช้สกอร์ที่บันทึกแล้วเท่านั้น ไม่มีการรับเงินหรือโอนเงิน</p>
+      {key && <p className="mt-1 text-xs text-gray-600">จำค่าหมากัดและ Best ของรอบนี้อัตโนมัติบนเครื่องนี้</p>}
       {game === "dogfight" && players.length >= 2 && <fieldset aria-describedby={help} className="mt-4 min-w-0 rounded-xl border border-green-200 p-3">
         <legend className="px-1 text-sm font-bold text-green-900">เลือกคนเล่น ({activePlayers.length}/{players.length})</legend>
         <p id={help} className="mb-2 text-xs text-gray-600">เอาติ๊กออกเฉพาะคนที่ไม่ร่วมเกม สกอร์การ์ดไม่เปลี่ยน</p>
@@ -80,13 +90,13 @@ export function RoundGameCalculator({
         </div>
       </fieldset>}
       {players.length >= 2 && <label className="mt-4 block text-sm font-semibold">รูปแบบเกม
-        <select value={game} onChange={(event) => setGame(event.target.value)} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5">
+        <select value={game} onChange={(event) => setGame(event.target.value as CalculatorMode)} className="mt-1 block w-full rounded-xl border border-gray-300 p-2.5">
           <option value="dogfight">หมากัด</option>
           <option value="ranked">ได้–รอด–เสียรายหลุม</option>
           <option value="best">Best 1 / 2 / 3 · 2 หรือ 3 ทีม</option>
         </select>
       </label>}
-      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} active={open} /> : activePlayers.length < 2 ? (
+      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} preferenceKey={key ? key + ":best" : null} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} active={open} /> : activePlayers.length < 2 ? (
         <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
       ) : (
         <section className="mt-4 space-y-3">
