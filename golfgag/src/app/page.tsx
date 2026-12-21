@@ -31,6 +31,12 @@ export default function Home() {
       path: "/game-lucky-draw",
     },
     {
+      icon: "📊",
+      title: "Golf Statistics",
+      desc: "ดูสถิติและแนวโน้มสกอร์ของฉัน",
+      path: "/golf-statistics",
+    },
+    {
       icon: "🏆",
       title: "Ranking",
       desc: "ดูอันดับสกอร์เฉลี่ยในก๊วน",
