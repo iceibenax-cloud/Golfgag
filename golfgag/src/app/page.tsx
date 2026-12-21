@@ -1,15 +1,22 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { recoveryDestination } from "@/lib/passwordRecovery";
 
 export default function Home() {
+  const [openingMenu, setOpeningMenu] = useState<string | null>(null);
+
   useEffect(() => {
     // Supabase can fall back to the configured site URL instead of the
     // requested reset route. Forward only a recognized recovery callback.
     const target = recoveryDestination(window.location.hash);
     if (target) window.location.replace(target);
+
+    // Returning with Back can restore this page without remounting it.
+    const resetOpeningMenu = () => setOpeningMenu(null);
+    window.addEventListener("pageshow", resetOpeningMenu);
+    return () => window.removeEventListener("pageshow", resetOpeningMenu);
   }, []);
   const menus = [
     {
@@ -52,6 +59,7 @@ export default function Home() {
 
   function goToPage(path: string | null) {
     if (path) {
+      setOpeningMenu(path);
       window.location.href = path;
     }
   }
@@ -89,6 +97,8 @@ export default function Home() {
             <span aria-hidden="true" className="shrink-0 text-5xl">🏆</span>
           </div>
           <button data-golf-button="primary"
+            data-home-menu="hero"
+            data-opening={openingMenu === "/tournament" ? "true" : undefined}
             type="button"
             onClick={() => goToPage("/tournament")}
             className="mt-6 w-full rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white transition hover:bg-[#244b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048]"
@@ -103,6 +113,8 @@ export default function Home() {
           <div className="grid grid-cols-2 gap-4">
             {menus.map((menu) => (
               <button data-golf-button="card"
+                data-home-menu="tile"
+                data-opening={menu.path && openingMenu === menu.path ? "true" : undefined}
                 key={menu.title}
                 type="button"
                 onClick={() => goToPage(menu.path)}
