@@ -7,10 +7,11 @@ import { grossResultsCsv, grossResultsFilename, type GrossExport } from "./gross
 type Row = { place: number | null; gross: number | null; live_gross?: number | null; live_to_par?: number | null; points?: number | null; net?: number | null; system_36_allowance?: number | null; to_par?: number | null; nickname: string; holes_played: number; is_me: boolean };
 type Leaderboard = {
   live?: boolean; peoria_holes?: number[] | null; published: boolean; final: boolean; can_publish: boolean; holes: number; total_par: number;
-  total_players: number; complete_players: number; row_count: number; rows: Row[];
+  total_players: number; complete_players: number; row_count: number; rows: Row[]; live_top?: Row[] | null; live_me?: Row | null;
 };
 const PAGE_SIZE = 25;
-const LIVE_REFRESH_MS = 15000;
+const LIVE_REFRESH_MS = 5000;
+const LIVE_UNAVAILABLE_REFRESH_MS = 15000;
 const formatRelative = (n: number) => n === 0 ? "E" : n > 0 ? "+" + n : String(n);
 const toPar = (gross: number, par: number) => gross === par ? "E" : gross > par ? "+" + (gross - par) : String(gross - par);
 
@@ -52,7 +53,21 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
 
   useEffect(() => {
     let active = true;
+    let pending = false;
+    let timer: number | undefined;
+    function schedule(delay: number) {
+      if (!active || !liveRound) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.visibilityState === "visible" && !busy.current) void load();
+        else schedule(delay);
+      }, delay);
+    }
     async function load() {
+      if (!active || pending) return;
+      pending = true;
+      let delay = LIVE_UNAVAILABLE_REFRESH_MS;
+      let final = false;
       try {
         const { data, error } = await supabase.rpc("get_golf_tournament_gross_leaderboard", {
           p_tournament_id: id, p_offset: page * PAGE_SIZE,
@@ -64,28 +79,30 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
           return;
         }
         const board = data as Leaderboard | null;
+        if (board?.live && page > 0) { setPage(0); return; }
         setData(board);
         setState("ready");
+        final = !!board?.final;
+        if (board?.live) delay = LIVE_REFRESH_MS;
       } catch {
         if (active) { setData(null); setState("error"); }
+      } finally {
+        pending = false;
+        if (!final) schedule(delay);
+        else document.removeEventListener("visibilitychange", refreshVisible);
       }
     }
+    function refreshVisible() {
+      if (liveRound && document.visibilityState === "visible" && !busy.current) void load();
+    }
+    if (liveRound) document.addEventListener("visibilitychange", refreshVisible);
     void load();
-    return () => { active = false; };
-  }, [id, refresh, page, revision]);
-
-  useEffect(() => {
-    if (!liveRound || working || data?.final) return;
-    const tick = () => {
-      if (document.visibilityState === "visible" && !busy.current) setRevision(n => n + 1);
-    };
-    const timer = window.setInterval(tick, LIVE_REFRESH_MS);
-    document.addEventListener("visibilitychange", tick);
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [liveRound, working, data?.final]);
+  }, [id, refresh, page, revision, liveRound]);
 
   useEffect(() => {
     return () => { if (download) URL.revokeObjectURL(download.href); };
@@ -214,6 +231,10 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
 
   if (state === "hidden" || (owner && state === "ready" && !data)) return null;
   const loading = state === "loading";
+  const compactLive = data?.live === true && Array.isArray(data.live_top);
+  const topRows = compactLive ? data.live_top! : [];
+  const pinnedMe = compactLive && !topRows.some(row => row.is_me) ? data.live_me : null;
+  const rows = compactLive ? (pinnedMe ? [...topRows, pinnedMe] : topRows) : data?.rows ?? [];
   const showSystem36Progress = system36 && data?.live && !data.final;
   const modeLabel = peoria ? "Double Peoria" : stableford ? "Stableford" : system36 ? "System 36" : net ? "Net" : "Gross";
   return (
@@ -231,31 +252,40 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
         : (
           <>
             <p className="text-sm font-semibold">{data.final ? "ผลหลังปิดรอบ" : data.live ? "อันดับสด (ยังไม่ใช่ผลทางการ)" : "อันดับชั่วคราว"} · กรอกครบ {data.complete_players}/{data.total_players} คน</p>
-            <p className="text-xs text-gray-600">{data.live && !net && !stableford
+            {compactLive && <p className="text-xs text-gray-600">9 คนแรกและอันดับของฉัน · อัปเดตอัตโนมัติทุก 5 วินาทีขณะเปิดหน้า</p>}
+            <p className="text-xs text-gray-600">{compactLive && showSystem36Progress
+              ? "เรียงตาม Net เทียบพาร์ของหลุมที่บันทึก เช่น −5 นำ −2 คะแนนเท่ากันได้อันดับร่วม"
+              : data.live && !net && !stableford
               ? "จัดอันดับตามคะแนนเทียบพาร์ของหลุมที่บันทึกแล้ว คะแนนเท่ากันได้อันดับร่วม"
               : `จัดอันดับเฉพาะผู้ที่กรอกครบ ${data.holes} หลุม คะแนนเท่ากันได้อันดับร่วม`}</p>
-            {showSystem36Progress && <p className="text-xs text-gray-600">ผู้ที่ยังเล่นไม่ครบจะแสดง Gross และเทียบพาร์จากหลุมที่บันทึกแล้ว ยังไม่คิดแต้มต่อ, Net หรืออันดับ</p>}
+            {showSystem36Progress && <p className="text-xs text-gray-600">{compactLive
+              ? "แต้มต่อและ Net ของคนที่ยังจดไม่ครบเป็นค่าชั่วคราว คิดจากหลุมที่บันทึกแล้วเท่านั้น"
+              : "ผู้ที่ยังเล่นไม่ครบจะแสดง Gross และเทียบพาร์จากหลุมที่บันทึกแล้ว ยังไม่คิดแต้มต่อ, Net หรืออันดับ"}</p>}
             {stableford && <p className="text-xs text-gray-600">เรียงจากแต้มมากไปน้อย · เทียบพาร์ของแต่ละหลุม (Gross)</p>}
             {peoria && data.peoria_holes && <p className="text-xs text-gray-600">12 หลุมที่ใช้คิดแต้มต่อ: {data.peoria_holes.join(", ")}</p>}
-            {net && <p className="text-xs text-gray-600">{peoria ? "แต้มต่อ = (สกอร์ 12 หลุม × 1.5 − พาร์สนาม) × 80% ปัดเป็นจำนวนเต็ม" : system36 ? "Net = Gross − แต้มต่อที่ระบบคำนวณจากสกอร์ครบ 18 หลุม" : "Net = จำนวนตีจริง (Gross) − แต้มต่อที่ผู้จัดบันทึกไว้"}</p>}
-            {data.rows.length ? (
+            {net && <p className="text-xs text-gray-600">{peoria ? "แต้มต่อ = (สกอร์ 12 หลุม × 1.5 − พาร์สนาม) × 80% ปัดเป็นจำนวนเต็ม" : system36 ? (compactLive
+              ? "Net = Gross − แต้มต่อสะสม · ผลหลังปิดรอบใช้สกอร์ครบ 18 หลุม"
+              : "Net = Gross − แต้มต่อที่ระบบคำนวณจากสกอร์ครบ 18 หลุม") : "Net = จำนวนตีจริง (Gross) − แต้มต่อที่ผู้จัดบันทึกไว้"}</p>}
+            {rows.length ? (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-72 text-left text-sm">
+                <table className={"w-full text-left " + (compactLive ? "table-fixed text-xs sm:text-sm [&_td]:px-1 [&_th]:px-1 sm:[&_td]:px-2 sm:[&_th]:px-2" : "min-w-72 text-sm")}>
+                  {compactLive && <colgroup><col className="w-[12%]" /><col className="w-[30%]" /><col /><col span={Number(system36 || peoria) + Number(net) + Number(stableford) + 1} /></colgroup>}
                   <thead className="bg-green-50">
                     <tr><th scope="col" className="px-2 py-2">อันดับ</th><th scope="col" className="px-2 py-2">ผู้เล่น</th><th scope="col" className="px-2 py-2">Gross</th>{(system36 || peoria) && <th scope="col" className="px-2 py-2">แต้มต่อ</th>}{net && <th scope="col" className="px-2 py-2">Net</th>}{stableford && <th scope="col" className="px-2 py-2">แต้ม</th>}<th scope="col" className="px-2 py-2">เทียบพาร์</th></tr>
                   </thead>
-                  <tbody>{data.rows.map((row,i) => {
-                    const progress = showSystem36Progress && row.place === null && row.live_gross != null && row.live_to_par != null;
+                  <tbody>{rows.map((row,i) => {
+                    const progress = !compactLive && showSystem36Progress && row.place === null && row.live_gross != null && row.live_to_par != null;
                     const progressToPar = progress ? row.live_to_par : null;
                     const relative = progressToPar != null ? formatRelative(progressToPar)
                       : row.gross === null ? "–"
                       : net ? (row.to_par == null ? "–" : formatRelative(row.to_par))
                       : data.live ? formatRelative(row.to_par ?? 0) : toPar(row.gross,data.total_par);
                     return (
-                      <tr key={page*PAGE_SIZE+i} className={"border-b border-green-100 " + (row.is_me ? "bg-green-50" : "")}>
+                      <tr key={page*PAGE_SIZE+i} className={"border-b border-green-100 " + (row.is_me ? "bg-green-50 " : "") + (row === pinnedMe ? "border-t-2 border-t-green-300" : "")}>
                         <td className="px-2 py-2 font-bold">{row.place ?? "–"}</td>
-                        <td className="break-words px-2 py-2">{row.nickname}{row.is_me ? " (คุณ)" : ""}
-                          {((data.live && !net && !stableford) || row.place === null) && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
+                        <td className="break-words px-2 py-2">{row.nickname}{row.is_me && (compactLive
+                          ? <span className="block font-semibold text-green-800">อันดับของฉัน</span> : " (คุณ)") }
+                          {(compactLive || (data.live && !net && !stableford) || row.place === null) && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
                         </td>
                         <td className="px-2 py-2">{progress ? row.live_gross : row.gross ?? "–"}</td>
                         {(system36 || peoria) && <td className="px-2 py-2">{row.system_36_allowance ?? "–"}</td>}
@@ -268,10 +298,10 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
                 </table>
               </div>
             ) : <p className="text-sm">ยังไม่มีผู้เล่นที่จัดอันดับได้</p>}
-            <div className="flex justify-between gap-2">
+            {!compactLive && <div className="flex justify-between gap-2">
               {page > 0 && <button data-golf-button="text" type="button" disabled={working} onClick={() => jump(page-1)} className="min-h-11 text-sm font-semibold underline">ก่อนหน้า</button>}
               {(page+1)*PAGE_SIZE < data.row_count && <button data-golf-button="text" type="button" disabled={working} onClick={() => jump(page+1)} className="ml-auto min-h-11 text-sm font-semibold underline">ถัดไป</button>}
-            </div>
+            </div>}
             {owner && (
               <div className="space-y-2 border-t border-green-100 pt-3">
                 <p className="text-xs text-gray-600">{data.published ? "ผู้เล่นในรอบนี้ดูผลได้แล้ว" : data.live ? "ผู้สมัครรายการนี้ดูอันดับสดได้" : "ตอนนี้เฉพาะผู้จัดที่เห็นอันดับ"}</p>
@@ -318,3 +348,4 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
     </section>
   );
 }
+
