@@ -1,10 +1,11 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { recoveryDestination } from "@/lib/passwordRecovery";
 
 export default function Home() {
+  const [pressedMenu, setPressedMenu] = useState<string | null>(null);
   const [openingMenu, setOpeningMenu] = useState<string | null>(null);
 
   useEffect(() => {
@@ -14,7 +15,10 @@ export default function Home() {
     if (target) window.location.replace(target);
 
     // Returning with Back can restore this page without remounting it.
-    const resetOpeningMenu = () => setOpeningMenu(null);
+    const resetOpeningMenu = () => {
+      setPressedMenu(null);
+      setOpeningMenu(null);
+    };
     window.addEventListener("pageshow", resetOpeningMenu);
     return () => window.removeEventListener("pageshow", resetOpeningMenu);
   }, []);
@@ -57,6 +61,22 @@ export default function Home() {
     },
   ];
 
+  function menuFeedback(path: string | null) {
+    const resetPress = () => setPressedMenu(null);
+
+    return {
+      "data-pressing": path && pressedMenu === path ? "true" : undefined,
+      "data-opening": path && openingMenu === path ? "true" : undefined,
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+        if (path && event.isPrimary && event.button === 0) setPressedMenu(path);
+      },
+      onPointerUp: resetPress,
+      onPointerCancel: resetPress,
+      onPointerLeave: resetPress,
+      onContextMenu: resetPress,
+    };
+  }
+
   function goToPage(path: string | null) {
     if (path) {
       setOpeningMenu(path);
@@ -98,7 +118,7 @@ export default function Home() {
           </div>
           <button data-golf-button="primary"
             data-home-menu="hero"
-            data-opening={openingMenu === "/tournament" ? "true" : undefined}
+            {...menuFeedback("/tournament")}
             type="button"
             onClick={() => goToPage("/tournament")}
             className="mt-6 w-full rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white transition hover:bg-[#244b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048]"
@@ -114,7 +134,7 @@ export default function Home() {
             {menus.map((menu) => (
               <button data-golf-button="card"
                 data-home-menu="tile"
-                data-opening={menu.path && openingMenu === menu.path ? "true" : undefined}
+                {...menuFeedback(menu.path)}
                 key={menu.title}
                 type="button"
                 onClick={() => goToPage(menu.path)}
