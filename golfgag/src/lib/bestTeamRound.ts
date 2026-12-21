@@ -50,18 +50,19 @@ export function settleBestTeamRound(
   teams: ReadonlyArray<readonly string[]>,
   holes: readonly GameHole[],
   scores: GameScores,
-  { best, payout, unitSatang, settlement = "hole", turboHoles = [], applyTeamBonus = false }: {
+  { best, payout, unitSatang, settlement = "hole", turboHoles = [], applyTeamBonus = false, allowUnevenTeams = false }: {
     best: Best; payout: BestPayout; unitSatang: number | null;
     settlement?: "hole" | "person";
     turboHoles?: readonly number[];
     applyTeamBonus?: boolean;
+    allowUnevenTeams?: boolean;
   },
 ): Row[] {
   const ids = teams.flat();
   const n = teams.length;
   const schedule: readonly number[] | undefined = n === 2 ? [2, -2] : BEST_PAYOUTS[payout]?.halves;
   if ((n !== 2 && n !== 3) || ![1, 2, 3].includes(best) || !schedule ||
-    teams.some((team) => team.length !== teams[0].length || team.length < best) ||
+    teams.some((team) => team.length < best || (!allowUnevenTeams && team.length !== teams[0].length)) ||
     ids.some((id) => !id) || new Set(ids).size !== ids.length ||
     (unitSatang !== null && (!Number.isSafeInteger(unitSatang) || unitSatang <= 0 || unitSatang > 99_999_999))) return [];
   return [...holes].sort((a,b) => a.number-b.number).map(({ number, par }) => {

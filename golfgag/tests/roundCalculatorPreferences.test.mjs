@@ -45,3 +45,11 @@ test("corrupt or denied storage falls back without breaking the calculator", () 
     assert.doesNotThrow(()=>writeCalculatorPreferences(key,{rate:"20"}));
   } finally { delete globalThis.window; }
 });
+
+test("uneven team setting restores with the configured Best and roster", () => {
+  const ids=["A","B","C","D","E"];
+  const config={count:2,size:0,best:2,assignments:{A:0,B:0,C:0,D:1,E:1},price:"20",turbo:true};
+  const restored=readBestPreferences(JSON.parse(JSON.stringify(config)),ids);
+  for (const [key,value] of Object.entries(config)) assert.deepEqual(restored[key],value);
+  assert.equal(readBestPreferences({...config,best:3},ids).best,1);
+});

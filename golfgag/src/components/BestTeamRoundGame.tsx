@@ -40,10 +40,15 @@ export function BestTeamRoundGame({ players, holes, scores, preferenceKey }: {
     writeCalculatorPreferences(preferenceKey, { count, method, size, best, payout, price, turbo, applyTeamBonus, assignments });
   }, [preferenceKey, count, method, size, best, payout, price, turbo, applyTeamBonus, assignments]);
   const teams = indices.map((i) => players.filter(({ id }) => assignments[id] === i));
+  const uneven = size === 0;
+  const maxEvenSize = Math.floor(players.length / count);
+  const smallestTeam = Math.min(...teams.map((team) => team.length));
+  const maxBest = uneven ? (smallestTeam || maxEvenSize) : size;
+  const teamsReady = uneven ? smallestTeam >= best : teams.every((team) => team.length === size);
   const priceSatang = parseBaht(price);
   const invalidPrice = price.trim() !== "" && (!priceSatang || priceSatang < 1);
-  const ready = teams.every((team) => team.length === size) && !invalidPrice;
-  const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null, settlement: perPerson ? "person" : "hole", turboHoles, applyTeamBonus: !perPerson && applyTeamBonus }) : [];
+  const ready = teamsReady && !invalidPrice;
+  const rows = ready ? settleBestTeamRound(teams.map((team) => team.map(({ id }) => id)), holes, scores, { best, payout, unitSatang: priceSatang || null, settlement: perPerson ? "person" : "hole", turboHoles, applyTeamBonus: !perPerson && applyTeamBonus, allowUnevenTeams: uneven }) : [];
   const counted = rows.filter((r) => r.status === "settled");
   const voidCount = rows.filter((r) => r.status === "void").length;
   const totals = indices.map((i) => ({
@@ -68,6 +73,7 @@ export function BestTeamRoundGame({ players, holes, scores, preferenceKey }: {
       (perPerson ? "คิดตามคู่คน" : "อัตรา " + (count === 2 ? "1 : −1" : BEST_PAYOUTS[payout].label)) + (priceSatang ? " · " + fmt.format(priceSatang / 100) + " บาท/หน่วย" : ""),
       ...(turboHoles.length ? ["เทอร์โบหลุม " + turboHoles.join("/") + " ×2"] : []),
       ...(!perPerson && applyTeamBonus ? ["คูณยอดด้วยโบนัสสูงสุดของทีมชนะ"] : []),
+      ...(uneven ? ["ทีมขนาดไม่เท่ากัน · เทียบสกอร์ดีที่สุด " + best + " คนต่อทีมในแต่ละหลุม"] : []),
       ...teams.map((team,i) => names[i] + ": " + team.map(({ name }) => name).join(", ")),
     ],
   }) : "";
@@ -80,7 +86,8 @@ export function BestTeamRoundGame({ players, holes, scores, preferenceKey }: {
         const nextSize = Math.min(size, Math.floor(players.length / next));
         setCount(next);
         setSize(nextSize);
-        if (best > nextSize) setBest(nextSize as Best);
+        const limit = uneven ? Math.floor(players.length / next) : nextSize;
+        if (best > limit) setBest(Math.max(1, limit) as Best);
         if (next === 2) setAssignments((old) => Object.fromEntries(Object.entries(old).filter(([,team]) => team !== 2)));
       }}>
         <option value={2}>2 ทีม</option>
@@ -88,25 +95,27 @@ export function BestTeamRoundGame({ players, holes, scores, preferenceKey }: {
       </select>
     </label>
     <div className="grid grid-cols-2 gap-2">
-      <label className="text-sm font-semibold">คนต่อทีม
+      <label className="text-sm font-semibold">ขนาดทีม
         <select className={input} value={size} onChange={(event) => {
           const next = Number(event.target.value);
           setSize(next);
-          if (best > next) setBest(next as Best);
+          if (next !== 0 && best > next) setBest(next as Best);
         }}>
-          {Array.from({ length: Math.floor(players.length / count) }, (_, i) => i+1).map((n) => <option key={n} value={n}>{n} คน</option>)}
+          {Array.from({ length: maxEvenSize }, (_, i) => i+1).map((n) => <option key={n} value={n}>ทีมละ {n} คน</option>)}
+          <option value={0}>ทีมขนาดไม่เท่ากัน</option>
         </select>
       </label>
       <label className="text-sm font-semibold">จำนวน Best
         <select className={input} value={best} onChange={(event) => setBest(Number(event.target.value) as Best)}>
-          {three.filter((n) => n <= size).map((n) => <option key={n} value={n}>Best {n}</option>)}
+          {three.filter((n) => n <= maxBest || n === best).map((n) => <option key={n} value={n} disabled={n > maxBest}>Best {n}</option>)}
         </select>
       </label>
     </div>
     <p className="text-xs text-gray-600">เลือกทีมให้ครบ คนที่ไม่ร่วมเกมเลือก “ไม่เล่น” ทีมและราคาจะถูกจำไว้สำหรับรอบนี้บนเครื่องนี้</p>
     <div className={count === 2 ? "grid grid-cols-2 gap-1 text-center text-xs" : "grid grid-cols-3 gap-1 text-center text-xs"} aria-label="จำนวนคนในแต่ละทีม">
-      {teams.map((team,i) => <p key={i} className="rounded-lg bg-green-50 py-2 font-semibold">{names[i]}: {team.length}/{size}</p>)}
+      {teams.map((team,i) => <p key={i} className="rounded-lg bg-green-50 py-2 font-semibold">{names[i]}: {team.length}{uneven ? " คน" : "/" + size}</p>)}
     </div>
+    {uneven && <p className="text-xs text-gray-600">แต่ละหลุมเลือกสกอร์ดีที่สุด {best} คนของแต่ละทีมมาเทียบกัน คนที่ไม่ได้เข้าคู่หลุมนั้นไม่ถูกนับว่าแพ้</p>}
     <div className="max-h-52 space-y-1.5 overflow-y-auto">
       {players.map(({ id, name }) => <label key={id} className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-lg bg-green-50 px-2 py-1 text-sm">
         <span className="min-w-0 break-words">{name}</span>
@@ -151,7 +160,9 @@ export function BestTeamRoundGame({ players, holes, scores, preferenceKey }: {
       ? "คู่ที่ชนะได้ 1 หน่วยตามตัวคูณ คนที่แพ้คู่นั้นเสียเท่ากัน ถ้าเพื่อนร่วมทีมสกอร์เท่ากัน ใช้ลำดับรายชื่อด้านบนจัดคู่"
       : "รวมแต้มทุกคู่ในหลุมก่อนตัดสิน ทีมชนะเริ่มที่ +1 หน่วย ทีมแพ้ −1 หน่วย ถ้าแต้มทีมเสมอให้ยกหลุม"}</p>}
     <p className="text-xs text-gray-600">เทียบอันดับสกอร์ทุกคู่ทีมในแต่ละหลุม ชนะ +1 แต้ม · เบอร์ดี้ ×2 · อีเกิล ×3 · อัลบาทรอส ×4 · โฮลอินวัน ×10 · ใช้โบนัสสกอร์อย่างเดียวต่อคู่ และคูณซ้อนกับเทอร์โบได้ · แต้มทีมเสมอแบ่งหน่วยเท่ากัน</p>
-    {!ready ? <p className="text-sm text-gray-700">จัดทีมให้ครบทีมละ {size} คน และตรวจราคา (ถ้ากรอก)</p> : <>
+    {!ready ? (!teamsReady && <p className="text-sm text-gray-700">{uneven
+      ? `Best ${best} ต้องมีอย่างน้อย ${best} คนในทุกทีม เลือก Best ให้น้อยลงหรือจัดทีมเพิ่ม`
+      : `จัดทีมให้ครบทีมละ ${size} คน`}</p>) : <>
       <p className="text-sm text-gray-700">คิดยอด {counted.length}/{holes.length} หลุม{voidCount > 0 ? " · ยก " + voidCount + " หลุม" : ""}</p>
       <ul className="divide-y divide-green-100 rounded-xl bg-green-50 px-3">
         {totals.map(({ name, value, satang, points }) => <li key={name} className="flex flex-wrap justify-between gap-x-1 py-2 text-sm">
