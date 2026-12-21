@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import GroupMemberDirectory, { type GroupMember } from "./GroupMemberDirectory";
 
 type GroupInfo = {
   id: string;
@@ -9,17 +10,6 @@ type GroupInfo = {
   group_name: string;
   invite_code: string;
   owner_id: string;
-};
-
-type GroupMember = {
-  id: string;
-  user_id: string;
-  member_id: string;
-  member_name: string;
-  nickname?: string | null;
-  full_name?: string | null;
-  role: "owner" | "member";
-  joined_at: string;
 };
 
 type GolfRound = {
@@ -178,6 +168,8 @@ export default function GroupDetailClient({
 }) {
   const [group, setGroup] = useState<GroupInfo | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
+  const [memberLoadFailed, setMemberLoadFailed] = useState(false);
+  const [memberMessage, setMemberMessage] = useState("");
   const [roundListVersion, setRoundListVersion] = useState(0);
   const [currentUserId, setCurrentUserId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -252,8 +244,9 @@ export default function GroupDetailClient({
         .eq("group_id", groupId)
         .order("member_id", { ascending: true });
 
+      setMemberLoadFailed(Boolean(memberError));
       if (memberError) {
-        setMessage("โหลดรายชื่อสมาชิกไม่สำเร็จ: " + memberError.message);
+        console.warn("โหลดรายชื่อสมาชิกไม่สำเร็จ:", memberError.message);
       } else {
        const { data: nameData, error: nameError } =
   await supabase.rpc("get_group_player_names", {
@@ -543,12 +536,12 @@ setMembers(
 
   async function deleteMember(member: GroupMember) {
     if (!isOwner) {
-      setMessage("เฉพาะ Owner เท่านั้นที่ลบสมาชิกได้");
+      setMemberMessage("เฉพาะ Owner เท่านั้นที่ลบสมาชิกได้");
       return;
     }
 
     if (member.role === "owner") {
-      setMessage("ไม่สามารถลบเจ้าของกลุ่มได้");
+      setMemberMessage("ไม่สามารถลบเจ้าของกลุ่มได้");
       return;
     }
 
@@ -559,7 +552,7 @@ setMembers(
     if (!confirmed) return;
 
     setDeletingId(member.id);
-    setMessage("");
+    setMemberMessage("");
 
     const { error } = await supabase
       .from("golf_group_members")
@@ -569,12 +562,12 @@ setMembers(
       .neq("role", "owner");
 
     if (error) {
-      setMessage("ลบสมาชิกไม่สำเร็จ: " + error.message);
+      setMemberMessage("ลบสมาชิกไม่สำเร็จ: " + error.message);
     } else {
       setMembers((currentMembers) =>
         currentMembers.filter((item) => item.id !== member.id)
       );
-      setMessage(`ลบสมาชิก "${member.member_name}" เรียบร้อยแล้ว`);
+      setMemberMessage(`ลบสมาชิก "${member.member_name}" เรียบร้อยแล้ว`);
     }
 
     setDeletingId(null);
@@ -811,10 +804,6 @@ setMembers(
     }
   }
 
-  function getInitial(name: string) {
-    return name?.trim().charAt(0) || "?";
-  }
-
   function formatDate(date: string) {
     return new Date(date + "T00:00:00").toLocaleDateString("th-TH", {
       day: "numeric",
@@ -913,87 +902,15 @@ setMembers(
             deletingRoundId={deletingRoundId} onDelete={deleteRound} formatDate={formatDate} />
         </section>
 
-        <section className="rounded-3xl bg-white p-6 shadow-sm">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-bold">สมาชิกในกลุ่ม</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                {isOwner
-                  ? "คุณสามารถจัดการสมาชิกในกลุ่มได้"
-                  : "รายชื่อผู้เล่นทั้งหมด"}
-              </p>
-            </div>
-
-            <span className="rounded-full bg-[#e6efe4] px-4 py-2 text-sm font-bold">
-              {members.length}/80 คน
-            </span>
-          </div>
-
-          {members.length === 0 ? (
-            <p className="text-sm text-gray-500">ยังไม่มีสมาชิกในกลุ่ม</p>
-          ) : (
-            <div className="space-y-3">
-              {members.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex items-center gap-3 rounded-2xl bg-[#f5f7ef] p-4"
-                >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#dcebdc] text-xl font-bold text-[#2f7048]">
-                    {getInitial(
-  member.nickname ||
-  member.full_name ||
-  member.member_name
-)}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                 <p className="truncate font-bold text-[#2f7048]">
-  {member.nickname ||
-    member.full_name ||
-    member.member_name ||
-    "ไม่ระบุชื่อ"}
-</p>
-
-{member.nickname && (
-  <p className="mt-0.5 text-xs text-gray-500">
-    {member.full_name || member.member_name}
-  </p>
-)}
-                    <p className="mt-1 text-xs text-gray-500">
-                      Member ID: {member.member_id}
-                    </p>
-                    <p className="mt-1 text-xs text-gray-500">
-                      เข้าร่วม {formatDate(member.joined_at)}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        member.role === "owner"
-                          ? "bg-[#2f7048] text-white"
-                          : "bg-white text-[#24452f]"
-                      }`}
-                    >
-                      {member.role === "owner" ? "Owner" : "Member"}
-                    </span>
-
-                    {isOwner && member.role !== "owner" && (
-                      <button data-golf-button="danger-soft"
-                        type="button"
-                        onClick={() => deleteMember(member)}
-                        disabled={deletingId === member.id}
-                        className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-                      >
-                        {deletingId === member.id ? "กำลังลบ..." : "🗑 ลบ"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        <GroupMemberDirectory
+          members={members}
+          isOwner={isOwner}
+          loadFailed={memberLoadFailed}
+          deletingId={deletingId}
+          message={memberMessage}
+          onOpen={() => setMemberMessage("")}
+          onRemove={deleteMember}
+        />
 
         {message && (
           <p
