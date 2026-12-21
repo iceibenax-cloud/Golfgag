@@ -170,17 +170,17 @@ a[data-golf-button]:where(:not([data-golf-button="card"])) {
 
 
 /* Give home menu entries immediate touch feedback and retain it until navigation. */
-button[data-home-menu]:not(:disabled):is(:active, [data-opening="true"]) {
+button[data-home-menu]:not(:disabled):is(:active, [data-pressing="true"], [data-opening="true"]) {
   transition: none;
 }
 
-button[data-home-menu="tile"]:not(:disabled):is(:active, [data-opening="true"]) {
+button[data-home-menu="tile"]:not(:disabled):is(:active, [data-pressing="true"], [data-opening="true"]) {
   background-color: #cfe7ce;
   border-color: #487453;
   translate: none;
 }
 
-button[data-home-menu="hero"]:not(:disabled):is(:active, [data-opening="true"]) {
+button[data-home-menu="hero"]:not(:disabled):is(:active, [data-pressing="true"], [data-opening="true"]) {
   background-color: #153e28;
   border-color: #153e28;
 }
