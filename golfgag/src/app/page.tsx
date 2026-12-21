@@ -134,8 +134,8 @@ export default function Home() {
             {menus.map((menu) => (
               <button data-golf-button="card"
                 data-home-menu="tile"
-                {...menuFeedback(menu.path)}
                 key={menu.title}
+                {...menuFeedback(menu.path)}
                 type="button"
                 onClick={() => goToPage(menu.path)}
                 disabled={!menu.path}
