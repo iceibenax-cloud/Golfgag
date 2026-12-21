@@ -17,7 +17,7 @@ const NUM = new Intl.NumberFormat("th-TH");
 const DEC = new Intl.NumberFormat("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const ink = "#f3f5e9", muted = "#bfd5bd", lime = "#d3f979", dark = "#123522";
 
-export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: StatisticsPoster) {
+export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: StatisticsPoster, logo: HTMLImageElement) {
   function label(text: string, x: number, y: number, size: number, color = ink, bold = false, maxWidth = 950) {
     let fontSize = size;
     const style = () => `${bold ? 700 : 400} ${fontSize}px Arial, "Noto Sans Thai", sans-serif`;
@@ -69,13 +69,10 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
     ctx.bezierCurveTo(861 + i * 13, 390, 946 + i * 15, 450, 1100, 494);
     ctx.stroke();
   }
-  for (const radius of [38, 70]) {
-    ctx.setLineDash(radius === 70 ? [4, 9] : []);
-    ctx.beginPath();
-    ctx.arc(981, 205, radius, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
+  const logoScale = 157 / Math.max(logo.naturalWidth, logo.naturalHeight);
+  const logoWidth = Math.round(logo.naturalWidth * logoScale);
+  const logoHeight = Math.round(logo.naturalHeight * logoScale);
+  ctx.drawImage(logo, 1018 - logoWidth, 29, logoWidth, logoHeight);
   ctx.strokeStyle = lime;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -168,13 +165,15 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
 }
 
 export async function createStatisticsPng(data: StatisticsPoster): Promise<Blob> {
-  await document.fonts.ready;
+  const logo = new Image();
+  logo.src = "/golfgag-stats-logo.webp";
+  await Promise.all([document.fonts.ready, logo.decode()]);
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas unavailable");
-  drawStatisticsPoster(ctx, data);
+  drawStatisticsPoster(ctx, data, logo);
   return new Promise((resolve, reject) => canvas.toBlob(
     (blob) => blob ? resolve(blob) : reject(new Error("PNG unavailable")), "image/png",
   ));
