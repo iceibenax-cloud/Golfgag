@@ -214,13 +214,15 @@ function LuckyDraw() {
     <section id="game-draw" aria-labelledby="draw-title" className="space-y-4">
       <h2 id="draw-title" className="text-xl font-bold">จับรางวัล Lucky Draw</h2>
       <p className="text-sm text-[#55745d]">รางวัลทั่วไปสุ่มทีละคนแบบไม่ซ้ำ ส่วนรางวัลใหญ่เลือกได้ว่าจะให้ใครกลับมาลุ้น</p>
-      <PrizeWheel wheelRef={wheelRef} stageRef={stageRef} pool={wheelPool} spinning={spin?.kind ?? null} result={wheelResult} />
       <form onSubmit={onSubmit} className="space-y-4">
-        <NameList id="draw-names" value={names} setValue={(value) => { setNames(value); setError(""); }} locked={remaining !== null || spin !== null} />
+        <div className="space-y-2">
+          <PrizeWheel wheelRef={wheelRef} stageRef={stageRef} pool={wheelPool} spinning={spin?.kind ?? null} result={wheelResult} />
+          <button data-golf-button="primary" type="submit" disabled={spin !== null || remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
+            {spin !== null ? "กำลังหมุนวงล้อ…" : grandWinner !== null ? "ปิดรอบรางวัลทั่วไปแล้ว" : remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
+          </button>
+        </div>
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <button data-golf-button="primary" type="submit" disabled={spin !== null || remaining?.length === 0 || resetPending || grandPending || grandWinner !== null} className={`${primary} w-full`}>
-          {spin !== null ? "กำลังหมุนวงล้อ…" : grandWinner !== null ? "ปิดรอบรางวัลทั่วไปแล้ว" : remaining === null ? "จับรางวัล" : remaining.length ? "จับรางวัลถัดไป" : "จับครบทุกคนแล้ว"}
-        </button>
+        <NameList id="draw-names" value={names} setValue={(value) => { setNames(value); setError(""); }} locked={remaining !== null || spin !== null} />
       </form>
       {winners.length > 0 && (
         <div className="space-y-4">
