@@ -54,7 +54,7 @@ test("ranking ties share ranking slots; all equal voids; no recalculation with i
   assert.equal(row([[4,5],[4,null],[5,6]]).status,"incomplete");
 });
 
-test("no duplicate players, unequal teams, excess Best slots or invalid currencies", () => {
+test("no duplicate players, excess Best slots or invalid currencies", () => {
   const {teams,scores}=inputs([[4],[5],[6]]);
   for (const [roster,best,rate] of [[teams,2,2000],[[teams[0],teams[0],teams[1]],1,2000],[teams.slice(0,1),1,2000],[teams,1,NaN],[teams,1,-1]]) {
     assert.deepEqual(settleBestTeamRound(roster,[hole],scores,{best,payout:0,unitSatang:rate}),[]);
@@ -162,4 +162,35 @@ test("albatross wins at four, hole-in-one overrides albatross, and both can stac
     assert.deepEqual(result.bonuses,[{playerId:"0_0",multiplier:label}]);
     assert.deepEqual(result.satang,[points*2000,-points*2000]);
   }
+});
+
+test("uneven Best is opt-in and requires each team to fill every selected Best slot", () => {
+  const {teams,scores}=inputs([[4,6,8],[5,7]]);
+  const opts={best:2,payout:0,unitSatang:2000};
+  assert.deepEqual(settleBestTeamRound(teams,[hole],scores,opts),[]);
+  assert.deepEqual(settleBestTeamRound(teams,[hole],scores,{...opts,best:3,allowUnevenTeams:true}),[]);
+  assert.deepEqual(settleBestTeamRound([teams[0],[]],[hole],scores,{...opts,best:1,allowUnevenTeams:true}),[]);
+});
+
+test("uneven two-team Best reselects players every hole and leaves unmatched players out of payment", () => {
+  const {teams,scores}=inputs([[3,5,8],[4,6]]);
+  const scores9=inputs([[8,5,3],[4,6]],9).scores;
+  const holes=[hole,{number:9,par:4}];
+  const opts={best:2,payout:0,unitSatang:2000,allowUnevenTeams:true,turboHoles:[9]};
+  const rows=settleBestTeamRound(teams,holes,{...scores,...scores9},{...opts,settlement:"person"});
+  assert.deepEqual(rows.map(x=>x.pairs.map(p=>[p.left,p.right,p.units])),[
+    [["0_0","1_0",2],["0_1","1_1",1]],
+    [["0_2","1_0",4],["0_1","1_1",2]],
+  ]);
+  assert.deepEqual(rows.map(x=>x.satang),[[6000,-6000],[12000,-12000]]);
+  assert.deepEqual(settleBestTeamRound(teams,holes,{...scores,...scores9},{...opts,applyTeamBonus:true}).map(x=>x.satang),[[4000,-4000],[8000,-8000]]);
+  assert.equal(settleBestTeamRound(teams,[hole],{...scores,"0_2-1":""},opts)[0].status,"incomplete");
+});
+
+test("uneven three-team Best uses the same number of slots for every matchup and balances payouts", () => {
+  const {teams,scores}=inputs([[4,5,6,7],[5,6,7],[6,7,8,9,10]]);
+  const [result]=settleBestTeamRound(teams,[hole],scores,{best:3,payout:2,unitSatang:2001,allowUnevenTeams:true});
+  assert.deepEqual(result.points,[6,3,0]);
+  assert.deepEqual(result.units,[2,-0.5,-1.5]);
+  assert.equal(result.satang.reduce((a,b)=>a+b),0);
 });

@@ -33,8 +33,8 @@ export function readBestPreferences(value: unknown, ids: string[]) {
   const defaults = ids.length >= 3 ? 3 : 2;
   const count: 2 | 3 = data.count === 2 ? 2 : defaults;
   const maxSize = Math.max(1, Math.floor(ids.length / count));
-  const size = typeof data.size === "number" && Number.isInteger(data.size) && data.size >= 1 && data.size <= maxSize ? data.size : 1;
-  const best: Best = (data.best === 2 || data.best === 3) && data.best <= size ? data.best : 1;
+  const size = typeof data.size === "number" && Number.isInteger(data.size) && data.size >= 0 && data.size <= maxSize ? data.size : 1;
+  const best: Best = (data.best === 2 || data.best === 3) && data.best <= (size === 0 ? maxSize : size) ? data.best : 1;
   const payout: BestPayout = data.payout === 1 || data.payout === 2 ? data.payout : 0;
   const saved = record(data.assignments);
   const assignments: Record<string, BestTeam> = Object.fromEntries(ids.flatMap((id) => {
