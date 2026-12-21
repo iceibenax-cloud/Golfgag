@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { grossResultsCsv, grossResultsFilename, type GrossExport } from "./grossResultsCsv";
 
-type Row = { place: number | null; gross: number | null; points?: number | null; net?: number | null; system_36_allowance?: number | null; to_par?: number | null; nickname: string; holes_played: number; is_me: boolean };
+type Row = { place: number | null; gross: number | null; live_gross?: number | null; live_to_par?: number | null; points?: number | null; net?: number | null; system_36_allowance?: number | null; to_par?: number | null; nickname: string; holes_played: number; is_me: boolean };
 type Leaderboard = {
   live?: boolean; peoria_holes?: number[] | null; published: boolean; final: boolean; can_publish: boolean; holes: number; total_par: number;
   total_players: number; complete_players: number; row_count: number; rows: Row[];
@@ -214,6 +214,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
 
   if (state === "hidden" || (owner && state === "ready" && !data)) return null;
   const loading = state === "loading";
+  const showSystem36Progress = system36 && data?.live && !data.final;
   const modeLabel = peoria ? "Double Peoria" : stableford ? "Stableford" : system36 ? "System 36" : net ? "Net" : "Gross";
   return (
     <section id="tournament-gross-ranking" tabIndex={-1} aria-label={"ตารางอันดับ " + modeLabel} className="scroll-mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm focus-visible:outline-2 focus-visible:outline-green-700">
@@ -233,6 +234,7 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
             <p className="text-xs text-gray-600">{data.live && !net && !stableford
               ? "จัดอันดับตามคะแนนเทียบพาร์ของหลุมที่บันทึกแล้ว คะแนนเท่ากันได้อันดับร่วม"
               : `จัดอันดับเฉพาะผู้ที่กรอกครบ ${data.holes} หลุม คะแนนเท่ากันได้อันดับร่วม`}</p>
+            {showSystem36Progress && <p className="text-xs text-gray-600">ผู้ที่ยังเล่นไม่ครบจะแสดง Gross และเทียบพาร์จากหลุมที่บันทึกแล้ว ยังไม่คิดแต้มต่อ, Net หรืออันดับ</p>}
             {stableford && <p className="text-xs text-gray-600">เรียงจากแต้มมากไปน้อย · เทียบพาร์ของแต่ละหลุม (Gross)</p>}
             {peoria && data.peoria_holes && <p className="text-xs text-gray-600">12 หลุมที่ใช้คิดแต้มต่อ: {data.peoria_holes.join(", ")}</p>}
             {net && <p className="text-xs text-gray-600">{peoria ? "แต้มต่อ = (สกอร์ 12 หลุม × 1.5 − พาร์สนาม) × 80% ปัดเป็นจำนวนเต็ม" : system36 ? "Net = Gross − แต้มต่อที่ระบบคำนวณจากสกอร์ครบ 18 หลุม" : "Net = จำนวนตีจริง (Gross) − แต้มต่อที่ผู้จัดบันทึกไว้"}</p>}
@@ -242,19 +244,27 @@ export default function TournamentGrossLeaderboard({ id, owner, refresh, net = f
                   <thead className="bg-green-50">
                     <tr><th scope="col" className="px-2 py-2">อันดับ</th><th scope="col" className="px-2 py-2">ผู้เล่น</th><th scope="col" className="px-2 py-2">Gross</th>{(system36 || peoria) && <th scope="col" className="px-2 py-2">แต้มต่อ</th>}{net && <th scope="col" className="px-2 py-2">Net</th>}{stableford && <th scope="col" className="px-2 py-2">แต้ม</th>}<th scope="col" className="px-2 py-2">เทียบพาร์</th></tr>
                   </thead>
-                  <tbody>{data.rows.map((row,i) => (
-                    <tr key={page*PAGE_SIZE+i} className={"border-b border-green-100 " + (row.is_me ? "bg-green-50" : "")}>
-                      <td className="px-2 py-2 font-bold">{row.place ?? "–"}</td>
-                      <td className="break-words px-2 py-2">{row.nickname}{row.is_me ? " (คุณ)" : ""}
-                        {((data.live && !net && !stableford) || row.place === null) && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
-                      </td>
-                      <td className="px-2 py-2">{row.gross ?? "–"}</td>
-                      {(system36 || peoria) && <td className="px-2 py-2">{row.system_36_allowance ?? "–"}</td>}
-                      {net && <td className="px-2 py-2 font-semibold">{row.net ?? "–"}</td>}
-                      {stableford && <td className="px-2 py-2 font-semibold">{row.points ?? "–"}</td>}
-                      <td className="px-2 py-2">{row.gross === null ? "–" : net ? (row.to_par == null ? "–" : formatRelative(row.to_par)) : data.live ? formatRelative(row.to_par ?? 0) : toPar(row.gross,data.total_par)}</td>
-                    </tr>
-                  ))}</tbody>
+                  <tbody>{data.rows.map((row,i) => {
+                    const progress = showSystem36Progress && row.place === null && row.live_gross != null && row.live_to_par != null;
+                    const progressToPar = progress ? row.live_to_par : null;
+                    const relative = progressToPar != null ? formatRelative(progressToPar)
+                      : row.gross === null ? "–"
+                      : net ? (row.to_par == null ? "–" : formatRelative(row.to_par))
+                      : data.live ? formatRelative(row.to_par ?? 0) : toPar(row.gross,data.total_par);
+                    return (
+                      <tr key={page*PAGE_SIZE+i} className={"border-b border-green-100 " + (row.is_me ? "bg-green-50" : "")}>
+                        <td className="px-2 py-2 font-bold">{row.place ?? "–"}</td>
+                        <td className="break-words px-2 py-2">{row.nickname}{row.is_me ? " (คุณ)" : ""}
+                          {((data.live && !net && !stableford) || row.place === null) && <span className="block text-xs text-gray-600">{row.holes_played}/{data.holes} หลุม</span>}
+                        </td>
+                        <td className="px-2 py-2">{progress ? row.live_gross : row.gross ?? "–"}</td>
+                        {(system36 || peoria) && <td className="px-2 py-2">{row.system_36_allowance ?? "–"}</td>}
+                        {net && <td className="px-2 py-2 font-semibold">{row.net ?? "–"}</td>}
+                        {stableford && <td className="px-2 py-2 font-semibold">{row.points ?? "–"}</td>}
+                        <td className="px-2 py-2">{relative}</td>
+                      </tr>
+                    );
+                  })}</tbody>
                 </table>
               </div>
             ) : <p className="text-sm">ยังไม่มีผู้เล่นที่จัดอันดับได้</p>}
