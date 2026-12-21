@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SaveStatisticsImage } from "@/components/SaveStatisticsImage";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -140,6 +141,16 @@ function GolfStatisticsContent() {
         <Link href="/" data-golf-button="text" className="inline-block py-2 text-sm font-semibold">← หน้าหลัก</Link>
         <h1 className="mt-1 text-3xl font-bold">Golf Statistics</h1>
         <p className="mt-1 text-sm text-gray-600">สถิติส่วนตัวจากเริ่มออกรอบและก๊วนของฉัน</p>
+        {data && selected && data.total_rounds > 0 && <SaveStatisticsImage key={key + ":" + holeCount} data={{
+          period: period === "month" ? new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "Asia/Bangkok" })
+            .format(new Date(ymd(year,month) + "T00:00:00+07:00")) : period === "year" ? `ปี ${year + 543}` : "ทุกช่วงเวลา",
+          holes: holeCount, totalRounds: data.total_rounds, handicap: data.handicap, completed: selected.count,
+          average: selected.average, best: selected.best, worst: selected.worst,
+          recent: selected.recent.map((r) => ({ score: r.score, dateLabel: shortDate(r.date) })),
+          categories: categories.map(([id,label]) => ({ label, count: data.categories[id] ?? 0 })),
+          classifiedHoles: categories.reduce((sum,[id]) => sum + (data.categories[id] ?? 0), 0),
+          top: top ? { course: top.name, rounds: top.rounds, average: holeCount === 9 ? top.average_9 : top.average_18 } : null,
+        }} /> }
       </header>
       <section className={section} aria-label="ช่วงเวลาที่ต้องการดู">
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#edf3e9] p-1">
