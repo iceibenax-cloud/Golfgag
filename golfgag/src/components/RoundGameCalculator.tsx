@@ -13,13 +13,14 @@ import { calculatorPreferenceKey, readCalculatorPreferences, readMainPreferences
 const money = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 2 });
 
 export function RoundGameCalculator({
-  players, holes, scores, open, onClose, roundId, scope, accountId,
+  players, holes, scores, open, onClose, roundId, scope, accountId, readOnly = false,
 }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
   open: boolean;
   accountId: string | null;
+  readOnly?: boolean;
   onClose: () => void;
   roundId: string;
   scope: "group" | "casual";
@@ -96,7 +97,7 @@ export function RoundGameCalculator({
           <option value="best">Best 1 / 2 / 3 · 2 หรือ 3 ทีม</option>
         </select>
       </label>}
-      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} preferenceKey={key ? key + ":best" : null} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} active={open} /> : activePlayers.length < 2 ? (
+      {game === "best" && players.length >= 2 ? <BestTeamRoundGame players={players} holes={holes} scores={scores} preferenceKey={key ? key + ":best" : null} /> : game === "ranked" && players.length >= 2 ? <RankedRoundGame players={players} holes={holes} scores={scores} roundId={roundId} scope={scope} active={open} readOnly={readOnly} /> : activePlayers.length < 2 ? (
         <p className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{players.length < 2 ? "รอบนี้มีผู้เล่นไม่ถึง 2 คน จึงไม่มียอดเทียบกัน" : "เลือกคนเล่นอย่างน้อย 2 คนเพื่อคำนวณ"}</p>
       ) : (
         <section className="mt-4 space-y-3">
