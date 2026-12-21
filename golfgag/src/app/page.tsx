@@ -1,15 +1,32 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { recoveryDestination } from "@/lib/passwordRecovery";
 
 export default function Home() {
+  const navigationFrame = useRef<number | null>(null);
+  const [pressedMenu, setPressedMenu] = useState<string | null>(null);
+  const [openingMenu, setOpeningMenu] = useState<string | null>(null);
+
   useEffect(() => {
     // Supabase can fall back to the configured site URL instead of the
     // requested reset route. Forward only a recognized recovery callback.
     const target = recoveryDestination(window.location.hash);
     if (target) window.location.replace(target);
+
+    // Returning with Back can restore this page without remounting it.
+    const resetOpeningMenu = () => {
+      if (navigationFrame.current !== null) cancelAnimationFrame(navigationFrame.current);
+      navigationFrame.current = null;
+      setPressedMenu(null);
+      setOpeningMenu(null);
+    };
+    window.addEventListener("pageshow", resetOpeningMenu);
+    return () => {
+      window.removeEventListener("pageshow", resetOpeningMenu);
+      if (navigationFrame.current !== null) cancelAnimationFrame(navigationFrame.current);
+    };
   }, []);
   const menus = [
     {
@@ -50,10 +67,32 @@ export default function Home() {
     },
   ];
 
+  function menuFeedback(path: string | null) {
+    const resetPress = () => setPressedMenu(null);
+
+    return {
+      "data-pressing": path && pressedMenu === path ? "true" : undefined,
+      "data-opening": path && openingMenu === path ? "true" : undefined,
+      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+        if (path && event.isPrimary && event.button === 0) setPressedMenu(path);
+      },
+      onPointerUp: resetPress,
+      onPointerCancel: resetPress,
+      onPointerLeave: resetPress,
+      onContextMenu: resetPress,
+    };
+  }
+
   function goToPage(path: string | null) {
-    if (path) {
-      window.location.href = path;
-    }
+    if (!path || navigationFrame.current !== null) return;
+
+    setOpeningMenu(path);
+    // Allow a frame to paint the feedback before a fast page navigation.
+    navigationFrame.current = requestAnimationFrame(() => {
+      navigationFrame.current = requestAnimationFrame(() => {
+        window.location.href = path;
+      });
+    });
   }
 
   return (
@@ -89,6 +128,8 @@ export default function Home() {
             <span aria-hidden="true" className="shrink-0 text-5xl">🏆</span>
           </div>
           <button data-golf-button="primary"
+            data-home-menu="hero"
+            {...menuFeedback("/tournament")}
             type="button"
             onClick={() => goToPage("/tournament")}
             className="mt-6 w-full rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white transition hover:bg-[#244b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048]"
@@ -103,7 +144,9 @@ export default function Home() {
           <div className="grid grid-cols-2 gap-4">
             {menus.map((menu) => (
               <button data-golf-button="card"
+                data-home-menu="tile"
                 key={menu.title}
+                {...menuFeedback(menu.path)}
                 type="button"
                 onClick={() => goToPage(menu.path)}
                 disabled={!menu.path}
