@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 type Period = "month" | "year" | "all";
 type Score = { score: number; date: string; course: string };
 type Summary = { count: number; average: number | null; best: Score | null; worst: Score | null; recent: Score[] };
+type CourseStats = { name: string; rounds: number; average_9: number | null; average_18: number | null; count_9: number; count_18: number };
 type Dashboard = {
   total_rounds: number;
   complete_rounds: number;
@@ -15,7 +16,7 @@ type Dashboard = {
   last_date: string | null;
   holes: number;
   categories: Record<string, number | undefined>;
-  courses: { name: string; rounds: number }[];
+  courses: CourseStats[];
   scores: Record<9 | 18, Summary>;
 };
 
@@ -39,6 +40,19 @@ function initialDate() {
     .formatToParts(new Date());
   return { year: Number(parts.find(({ type }) => type === "year")?.value),
     month: Number(parts.find(({ type }) => type === "month")?.value) };
+}
+
+function CourseAverages({ course }: { course: CourseStats }) {
+  const values = ([9, 18] as const).flatMap((holes) => {
+    const average = holes === 9 ? course.average_9 : course.average_18;
+    return average == null ? [] : [{ holes, average, count: holes === 9 ? course.count_9 : course.count_18 }];
+  });
+  if (!values.length) return <p className="mt-1 text-xs text-gray-600">ยังไม่มีรอบ 9 หรือ 18 หลุมที่จดสกอร์ครบ</p>;
+  return <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-green-900">
+    {values.map(({ holes, average, count }) => <li key={holes}>
+      เฉลี่ย {holes} หลุม <strong>{decimal.format(average)}</strong> ({whole.format(count)} รอบ)
+    </li>)}
+  </ul>;
 }
 
 function Plot({ recent }: { recent: Score[] }) {
@@ -198,18 +212,21 @@ function GolfStatisticsContent() {
         <section className={section}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0"><h2 className="font-bold">สนามที่ตีบ่อยที่สุด</h2>
-              <p className="mt-1 break-words text-sm">{top ? `${top.name} · ${whole.format(top.rounds)} รอบ` : "ยังไม่มีข้อมูลสนามในช่วงนี้"} </p></div>
+              <p className="mt-1 break-words text-sm">{top ? `${top.name} · ${whole.format(top.rounds)} รอบ` : "ยังไม่มีข้อมูลสนามในช่วงนี้"} </p>
+              {top && <CourseAverages course={top} />}</div>
             {top && <button data-golf-button="primary" type="button" className={`${button} bg-[#246444] text-white`} onClick={() => modal.current?.showModal()}>ดูทุกสนาม</button>}
           </div>
           <dialog ref={modal} aria-labelledby="golf-stats-course-title" className="m-auto max-h-[85dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-auto rounded-2xl bg-white p-4 text-green-950 shadow-xl backdrop:bg-black/50">
             <div className="flex items-center justify-between gap-2"><h2 id="golf-stats-course-title" className="text-xl font-bold">สนามที่ออกรอบ</h2>
               <button data-golf-button="secondary" type="button" aria-label="ปิดรายชื่อสนาม" className={button} onClick={() => modal.current?.close()}>✕</button></div>
             <p className="mt-1 text-sm text-gray-600">{periodLabel} · {whole.format(data.courses.length)} สนาม · {whole.format(data.total_rounds)} รอบ</p>
+            <p className="mt-1 text-xs text-gray-600">ค่าเฉลี่ยคิดเฉพาะรอบที่จดสกอร์ครบ</p>
             <ol className="mt-3 divide-y divide-green-100">
               {data.courses.map((c) => <li className="py-3" key={c.name}>
                 <div className="flex justify-between gap-3 text-sm"><b className="min-w-0 break-words">{c.name}</b>
                   <span className="shrink-0">{whole.format(c.rounds)} รอบ</span></div>
-                <div aria-hidden="true" className="mt-1 h-1.5 rounded-full bg-green-100"><div className="h-full rounded-full bg-[#438265]"
+                <CourseAverages course={c} />
+                <div aria-hidden="true" className="mt-2 h-1.5 rounded-full bg-green-100"><div className="h-full rounded-full bg-[#438265]"
                   style={{ width: 100 * c.rounds / (top?.rounds || 1) + "%" }}/></div>
               </li>)}
             </ol>
