@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 type Period = "month" | "year" | "all";
@@ -68,7 +68,7 @@ function Plot({ recent }: { recent: Score[] }) {
   </figure>;
 }
 
-export default function GolfStatistics() {
+function GolfStatisticsContent() {
   const [today] = useState(initialDate);
   const [period, setPeriod] = useState<Period>("month");
   const [year, setYear] = useState(today.year);
@@ -219,4 +219,10 @@ export default function GolfStatistics() {
       <p className="px-1 pb-2 text-xs text-gray-600">นับรอบที่จดสกอร์ของตัวเองอย่างน้อย 1 หลุม ไม่รวมทัวร์นาเมนต์</p>
     </div>
   </main>;
+}
+
+export default function GolfStatistics() {
+  return <Suspense fallback={<main className="min-h-screen bg-[#edf3e9] p-4 text-green-950">กำลังโหลด Golf Statistics…</main>}>
+    <GolfStatisticsContent />
+  </Suspense>;
 }
