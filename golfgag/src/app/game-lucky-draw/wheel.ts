@@ -1,4 +1,4 @@
-export const WHEEL_SPIN_MS = 2800;
+export const WHEEL_SPIN_MS = 6000;
 
 // CSS conic gradients start at 12 o'clock and run clockwise. Rotate the
 // selected sector's midpoint back to the fixed pointer at 12 o'clock.
