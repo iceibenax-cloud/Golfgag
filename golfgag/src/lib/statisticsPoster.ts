@@ -60,6 +60,13 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
   bg.addColorStop(1, "#081f17");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1080, 1350);
+  const logoScale = 758 / Math.max(logo.naturalWidth, logo.naturalHeight);
+  const logoWidth = Math.round(logo.naturalWidth * logoScale);
+  const logoHeight = Math.round(logo.naturalHeight * logoScale);
+  ctx.save();
+  ctx.globalAlpha = .18;
+  ctx.drawImage(logo, Math.round((1080 - logoWidth) / 2), Math.round((1350 - logoHeight) / 2), logoWidth, logoHeight);
+  ctx.restore();
   ctx.strokeStyle = "#a0d88270";
   ctx.lineWidth = 1.6;
   for (let i = 0; i < 12; i++) {
@@ -69,10 +76,6 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
     ctx.bezierCurveTo(861 + i * 13, 390, 946 + i * 15, 450, 1100, 494);
     ctx.stroke();
   }
-  const logoScale = 157 / Math.max(logo.naturalWidth, logo.naturalHeight);
-  const logoWidth = Math.round(logo.naturalWidth * logoScale);
-  const logoHeight = Math.round(logo.naturalHeight * logoScale);
-  ctx.drawImage(logo, 1018 - logoWidth, 29, logoWidth, logoHeight);
   ctx.strokeStyle = lime;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -94,13 +97,13 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
     { x: 725, w: 293, title: "สกอร์แย่ที่สุด", score: data.worst ? NUM.format(data.worst.score) : "–", detail: data.worst?.course ?? "" },
   ];
   for (const t of tiles) {
-    box(t.x, 396, t.w, 187, t.primary ? lime : "#153b2c", 18, t.primary ? "" : "#416751");
+    box(t.x, 396, t.w, 187, t.primary ? lime : "#153b2cba", 18, t.primary ? "" : "#416751");
     label(t.title, t.x + 20, 436, 24, t.primary ? dark : ink, true);
     label(t.score, t.x + 20, 518, 75, t.primary ? dark : ink, true, t.w - 40);
     label(t.detail, t.x + 20, 555, 20, t.primary ? "#244a2d" : muted, false, t.w - 40);
   }
-  box(62, 601, 471, 64, "#143426", 14);
-  box(546, 601, 472, 64, "#143426", 14);
+  box(62, 601, 471, 64, "#143426bc", 14);
+  box(546, 601, 472, 64, "#143426bc", 14);
   label(`ออกรอบทั้งหมด  ${NUM.format(data.totalRounds)} รอบ`, 81, 641, 25, muted, true, 434);
   label(`Handicap ปัจจุบัน  ${data.handicap === null ? "–" : DEC.format(data.handicap)}`, 565, 641, 25, muted, true, 432);
 
@@ -132,7 +135,7 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
     ctx.textAlign = "left";
     label(NUM.format(recent[recent.length - 1].score), 957, points[points.length - 1].y + 6, 20, lime, true, 58);
   } else {
-    box(62, 763, 956, 146, "#153829", 14);
+    box(62, 763, 956, 146, "#153829bd", 14);
     label("ต้องมีสกอร์ครบอย่างน้อย 2 รอบ จึงจะเห็นแนวโน้ม", 90, 844, 25, muted, false, 900);
   }
 
@@ -142,7 +145,7 @@ export function drawStatisticsPoster(ctx: CanvasRenderingContext2D, data: Statis
   ctx.textAlign = "left";
   data.categories.slice(0, 8).forEach((m, i) => {
     const x = 62 + i % 4 * 241, y = 991 + Math.floor(i / 4) * 58;
-    box(x, y, 233, 51, "#143426", 11);
+    box(x, y, 233, 51, "#143426bc", 11);
     label(m.label, x + 12, y + 32, 18, muted, false, 160);
     ctx.textAlign = "right";
     label(NUM.format(m.count), x + 220, y + 34, 26, ink, true, 63);
