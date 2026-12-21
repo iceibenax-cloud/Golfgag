@@ -40,13 +40,14 @@ function makeDraft(rules: Rules, players: GamePlayer[]): Draft {
   };
 }
 
-export function RankedRoundGame({ players, holes, scores, roundId, scope, active }: {
+export function RankedRoundGame({ players, holes, scores, roundId, scope, active, readOnly = false }: {
   players: GamePlayer[];
   holes: GameHole[];
   scores: GameScores;
   roundId: string;
   scope: "group" | "casual";
   active: boolean;
+  readOnly?: boolean;
 }) {
   const [rules, setRules] = useState<Rules | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -145,7 +146,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope, active
   }
 
   async function save() {
-    if (!rules?.can_edit || !draft || !validDraft || saving) return;
+    if (readOnly || !rules?.can_edit || !draft || !validDraft || saving) return;
     setSaving(true);
     setNotice("");
     try {
@@ -182,14 +183,14 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope, active
         <p>อันดับ: {savedUnits.map(signed).join(" / ")}</p>
         <div className="flex flex-wrap items-center gap-x-2">
           <p>หน่วยละ {formatter.format(rules.unit_satang / 100)} บาท</p>
-          {rules.can_edit && <button data-golf-button="text" type="button" disabled={saving}
+          {!readOnly && rules.can_edit && <button data-golf-button="text" type="button" disabled={saving}
             onClick={() => setDraft((previous) => previous ?? makeDraft(rules, players))}
             className="min-h-10 px-1 text-sm font-semibold underline">ตั้งราคา</button>}
         </div>
         <p>เพดาน {formatter.format(rules.cap_satang / 100)} บาท/คน/หลุม · เทอร์โบ 9/18 {rules.turbo ? "เปิด" : "ปิด"}</p>
-        <p className="text-xs text-gray-600">{rules.player_ids ? "ใช้ค่าที่คนสร้างรอบบันทึก" : "ใช้ค่าเริ่มต้นของรอบจนกว่าคนสร้างจะบันทึก"}</p>
+        <p className="text-xs text-gray-600">{readOnly ? "กติกาถูกล็อกแล้ว" : rules.player_ids ? "ใช้ค่าที่คนสร้างรอบบันทึก" : "ใช้ค่าเริ่มต้นของรอบจนกว่าคนสร้างจะบันทึก"}</p>
       </div>
-      {rules.can_edit && <details open={draft ? true : undefined} className="space-y-3 rounded-xl border border-green-200 p-3">
+      {!readOnly && rules.can_edit && <details open={draft ? true : undefined} className="space-y-3 rounded-xl border border-green-200 p-3">
         <summary className="cursor-pointer text-sm font-bold text-green-900">แก้กติกาของรอบ</summary>
         <fieldset disabled={saving} className="space-y-2">
           <legend className="sr-only">ค่าที่ใช้คำนวณทั้งรอบ</legend>
@@ -228,7 +229,7 @@ export function RankedRoundGame({ players, holes, scores, roundId, scope, active
         </fieldset>
       </details>}
       {notice && <p role="status" className="text-sm text-gray-700">{notice}</p>}
-      {!validSaved ? <p className="text-sm text-amber-800">รายชื่อในรอบไม่ตรงกับกติกา ให้คนสร้างเลือกคนเล่นและบันทึกอีกครั้ง</p> : <>
+      {!validSaved ? <p className="text-sm text-amber-800">{readOnly ? "รายชื่อในรอบไม่ตรงกับกติกาที่บันทึกไว้" : "รายชื่อในรอบไม่ตรงกับกติกา ให้คนสร้างเลือกคนเล่นและบันทึกอีกครั้ง"}</p> : <>
         {fixedRound ? <>
           <p className="text-xs text-gray-600">เบอร์ดี้รับเพิ่ม 1 หน่วยต่อคนจากคนที่ไม่ได้เบอร์ดี้หรืออีเกิล · อีเกิลรับเพิ่มสูงสุดคนละ 2 หน่วย · เทอร์โบคูณทั้งยอดปกติและโบนัส</p>
           <p className="text-xs text-gray-600">เสมอทั้งก๊วนยกหลุม · คนทำแต้มพิเศษเท่ากันไม่จ่ายโบนัสให้กัน · เพดานคิดจากยอดจ่ายรวมของแต่ละคนก่อนหักยอดรับ</p>

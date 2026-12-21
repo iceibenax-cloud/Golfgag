@@ -30,6 +30,7 @@ type GolfRound = {
   hole_count: number;
   round_type: "solo" | "group";
   created_at: string;
+  closed_at: string | null;
 };
 
 type GolfCourse = {
@@ -54,6 +55,122 @@ function getTodayLocalDate() {
   return `${year}-${month}-${day}`;
 }
 
+const pageSize = 12;
+const roundFields = "id, round_name, course_name, play_date, hole_count, round_type, created_at, closed_at";
+
+function GroupRoundList({ groupId, version, isOwner, deletingRoundId, onDelete, formatDate }: {
+  groupId: string;
+  version: number;
+  isOwner: boolean;
+  deletingRoundId: string | null;
+  onDelete: (round: GolfRound) => void;
+  formatDate: (date: string) => string;
+}) {
+  const [view, setView] = useState<"active" | "history">("active");
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const size = view === "active" && !expanded ? 3 : pageSize;
+  const key = JSON.stringify([groupId, view, query, page, version, retry, size]);
+  const [result, setResult] = useState<{ key: string; rounds: GolfRound[]; more: boolean; error: boolean } | null>(null);
+  const [activeCount, setActiveCount] = useState<number | null>(null);
+  const ready = result?.key === key;
+  const rounds = ready ? result.rounds : [];
+
+  useEffect(() => {
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const offset = page * size;
+        const response = view === "active"
+          ? await supabase.from("golf_rounds").select(roundFields, { count: "exact" })
+            .eq("group_id", groupId).is("closed_at", null)
+            .order("play_date", { ascending: false }).order("created_at", { ascending: false })
+            .order("id", { ascending: false }).range(offset, offset + size - 1)
+          : await supabase.rpc("list_golf_group_round_history", {
+            p_group_id: groupId, p_query: query.trim(), p_offset: offset,
+          });
+        if (!current) return;
+        if (response.error) throw response.error;
+        const rows = (response.data ?? []) as GolfRound[];
+        if (view === "active" && response.count !== null) setActiveCount(response.count);
+        const more = view === "active" ? (response.count ?? 0) > offset + size : rows.length > size;
+        setResult({ key, rounds: rows.slice(0, size), more, error: false });
+      } catch {
+        if (current) setResult({ key, rounds: [], more: false, error: true });
+      }
+    }, view === "history" && query ? 220 : 0);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [groupId, key, page, query, size, view]);
+
+  function changeView(next: "active" | "history") {
+    setPage(0);
+    setExpanded(false);
+    setView(next);
+  }
+
+  return <>
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#edf3ea] p-1" aria-label="รายการรอบกอล์ฟ">
+      <button data-golf-button="choice" type="button" aria-pressed={view === "active"} onClick={() => changeView("active")}
+        className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${view === "active" ? "bg-white text-[#24452f] shadow-sm" : "text-gray-600"}`}>
+        ยังไม่จบ{activeCount !== null ? ` (${activeCount})` : ""}
+      </button>
+      <button data-golf-button="choice" type="button" aria-pressed={view === "history"} onClick={() => changeView("history")}
+        className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${view === "history" ? "bg-white text-[#24452f] shadow-sm" : "text-gray-600"}`}>
+        ประวัติรอบ
+      </button>
+    </div>
+    {view === "history" && <label className="mt-3 block">
+      <span className="sr-only">ค้นหาชื่อรอบหรือสนาม</span>
+      <input type="search" value={query} maxLength={100} placeholder="ค้นหาชื่อรอบหรือสนาม"
+        onChange={(event) => { setQuery(event.target.value); setPage(0); }}
+        className="w-full rounded-xl border border-[#d4e2d3] px-3 py-2 text-sm text-gray-900" />
+    </label>}
+    <div className="mt-3 space-y-3" aria-busy={!ready}>
+      {!ready ? <p role="status" className="text-sm text-gray-600">กำลังโหลดรอบกอล์ฟ…</p>
+        : result.error ? <p role="alert" className="text-sm text-red-700">โหลดรายการรอบไม่สำเร็จ{" "}
+            <button data-golf-button="text" type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>ลองใหม่</button></p>
+        : rounds.length === 0 ? <p className="rounded-xl bg-[#f5f7ef] p-4 text-sm text-gray-600">
+          {view === "history" ? (query.trim() ? "ไม่พบรอบที่ตรงกับคำค้น" : "ยังไม่มีรอบที่จบแล้ว") : (page ? "ไม่มีรอบในหน้านี้" : "ไม่มีรอบที่ยังไม่จบ")}
+        </p>
+        : rounds.map((round) => <div key={round.id} className="rounded-2xl border border-[#e5ecdf] bg-[#f9faf6] p-4">
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 break-words font-bold text-[#24452f]">{round.round_name}</p>
+            <span className="shrink-0 rounded-full bg-[#e2eddf] px-2.5 py-1 text-xs font-bold text-[#2f7048]">
+              {round.closed_at ? "จบรอบแล้ว" : `${round.hole_count} หลุม`}
+            </span>
+          </div>
+          <p className="mt-1 break-words text-sm text-gray-600">{round.course_name} · {formatDate(round.play_date)}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a data-golf-button={round.closed_at ? "secondary" : "primary"} href={`/group/${groupId}/round/${round.id}`}
+              className={`inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold ${round.closed_at ? "border border-green-200 bg-white text-green-800" : "bg-[#2f7048] text-white"}`}>
+              {round.closed_at ? "ดูสกอร์การ์ด →" : "จดคะแนน →"}
+            </a>
+            {isOwner && !round.closed_at && <button data-golf-button="danger-soft" type="button"
+              onClick={() => onDelete(round)} disabled={deletingRoundId === round.id}
+              className="min-h-10 rounded-lg px-3 text-xs font-semibold text-red-700 disabled:opacity-50">
+              {deletingRoundId === round.id ? "กำลังลบ..." : "ลบรอบ"}
+            </button>}
+          </div>
+        </div>)}
+    </div>
+    {ready && !result.error && (view === "active" && !expanded ? result.more &&
+      <button data-golf-button="text" type="button" onClick={() => setExpanded(true)}
+        className="mt-3 w-full rounded-lg p-2 text-sm font-bold text-[#2f7048]">
+        ดูรอบที่ยังไม่จบทั้งหมด ({activeCount}) →
+      </button>
+      : (page > 0 || result.more || expanded) && <div className="mt-3 flex flex-wrap justify-center gap-2">
+        {expanded && <button data-golf-button="secondary" type="button" onClick={() => { setExpanded(false); setPage(0); }}
+          className="min-h-10 rounded-xl px-3 text-sm">แสดง 3 รอบล่าสุด</button>}
+        {page > 0 && <button data-golf-button="secondary" type="button" onClick={() => setPage((n) => n - 1)}
+          className="min-h-10 rounded-xl px-3 text-sm">← ก่อนหน้า</button>}
+        {result.more && <button data-golf-button="secondary" type="button" onClick={() => setPage((n) => n + 1)}
+          className="min-h-10 rounded-xl px-3 text-sm">{view === "history" ? "ดูรอบเก่ากว่านี้ →" : "หน้าถัดไป →"}</button>}
+      </div>)}
+  </>;
+}
+
 export default function GroupDetailClient({
   groupId,
 }: {
@@ -61,7 +178,7 @@ export default function GroupDetailClient({
 }) {
   const [group, setGroup] = useState<GroupInfo | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
-  const [rounds, setRounds] = useState<GolfRound[]>([]);
+  const [roundListVersion, setRoundListVersion] = useState(0);
   const [currentUserId, setCurrentUserId] = useState("");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -168,20 +285,6 @@ setMembers(
       member.member_name,
   }))
 );
-      }
-
-      const { data: roundData, error: roundError } = await supabase
-        .from("golf_rounds")
-        .select(
-          "id, round_name, course_name, play_date, hole_count, round_type, created_at"
-        )
-        .eq("group_id", groupId)
-        .order("play_date", { ascending: false });
-
-      if (roundError) {
-        setMessage("โหลดรายการรอบไม่สำเร็จ: " + roundError.message);
-      } else {
-        setRounds((roundData || []) as GolfRound[]);
       }
 
       setLoading(false);
@@ -478,6 +581,7 @@ setMembers(
   }
 
   async function deleteRound(round: GolfRound) {
+    if (round.closed_at) return;
     if (!isOwner) {
       setMessage("เฉพาะ Owner เท่านั้นที่ลบรอบกอล์ฟได้");
       return;
@@ -493,20 +597,22 @@ setMembers(
     setMessage("");
 
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("golf_rounds")
         .delete()
         .eq("id", round.id)
-        .eq("group_id", groupId);
+        .eq("group_id", groupId)
+        .is("closed_at", null)
+        .select("id")
+        .maybeSingle();
 
-      if (error) {
-        setMessage("ลบรอบไม่สำเร็จ: " + error.message);
+      setRoundListVersion((version) => version + 1);
+      if (error || !data) {
+        setMessage(error?.message.includes("ROUND_CLOSED")
+          ? "จบรอบนี้แล้ว จึงลบไม่ได้"
+          : "ลบรอบไม่สำเร็จ รอบอาจจบแล้วหรือไม่มีสิทธิ์ลบ");
         return;
       }
-
-      setRounds((current) =>
-        current.filter((item) => item.id !== round.id)
-      );
 
       setMessage(`ลบรอบ "${round.round_name}" เรียบร้อยแล้ว`);
     } catch (error) {
@@ -691,14 +797,7 @@ setMembers(
         );
       }
 
-      setRounds((current) =>
-        [roundData as GolfRound, ...current].sort(
-          (a, b) =>
-            new Date(b.play_date).getTime() -
-            new Date(a.play_date).getTime()
-        )
-      );
-
+      setRoundListVersion((version) => version + 1);
       setShowCreateRound(false);
       setMessage(
         `สร้างรอบเรียบร้อยแล้ว ${totalHoleCount} หลุม มีผู้เล่น ${selectedMembers.length} คน`
@@ -797,7 +896,7 @@ setMembers(
             <div>
               <h2 className="text-lg font-bold">🏌️ รอบกอล์ฟ</h2>
               <p className="mt-1 text-sm text-gray-500">
-                ประวัติการออกรอบของกลุ่ม
+                จดคะแนนและดูรอบที่ผ่านมา
               </p>
             </div>
 
@@ -810,80 +909,8 @@ setMembers(
             </button>
           </div>
 
-          {rounds.length === 0 ? (
-            <div className="rounded-2xl bg-[#f5f7ef] px-4 py-8 text-center">
-              <p className="text-3xl">⛳</p>
-              <p className="mt-3 font-semibold">ยังไม่มีรอบกอล์ฟ</p>
-              <p className="mt-1 text-sm text-gray-500">
-                กดสร้างรอบเพื่อเริ่มบันทึกคะแนน
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="max-h-[380px] space-y-3 overflow-y-auto overscroll-contain pr-2">
-                {rounds.map((round) => (
-                  <div
-                    key={round.id}
-                    className="rounded-2xl border border-[#e5ecdf] bg-[#f9faf6] p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold text-[#24452f]">
-                          {round.round_name}
-                        </p>
-                        <p className="mt-1 text-sm text-gray-600">
-                          📍 {round.course_name}
-                        </p>
-                        <p className="mt-1 text-sm text-gray-500">
-                          📅 {formatDate(round.play_date)}
-                        </p>
-
-                        <button data-golf-button="primary"
-                          type="button"
-                          onClick={() => {
-                            window.location.href = `/group/${groupId}/round/${round.id}`;
-                          }}
-                          className="mt-3 rounded-xl bg-[#2f7048] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#245b39]"
-                        >
-                          📝 จดคะแนน →
-                        </button>
-                      </div>
-
-                      <div className="shrink-0 space-y-2 text-right">
-                        <span className="block rounded-full bg-[#e2eddf] px-3 py-1.5 text-xs font-bold text-[#2f7048]">
-                          {round.hole_count} หลุม
-                        </span>
-                        <span className="block rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#2f7048]">
-                          {round.round_type === "solo"
-                            ? "ออกรอบคนเดียว"
-                            : "ออกรอบเป็นก๊วน"}
-                        </span>
-
-                        {isOwner && (
-                          <button data-golf-button="danger-soft"
-                            type="button"
-                            onClick={() => deleteRound(round)}
-                            disabled={deletingRoundId === round.id}
-                            className="block w-full rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-                          >
-                            {deletingRoundId === round.id
-                              ? "กำลังลบ..."
-                              : "🗑 ลบรอบ"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {rounds.length > 3 && (
-                <p className="mt-3 text-center text-xs text-gray-400">
-                  เลื่อนขึ้น–ลงเพื่อดูรอบอื่น ๆ ({rounds.length} รอบ)
-                </p>
-              )}
-            </>
-          )}
+          <GroupRoundList groupId={groupId} version={roundListVersion} isOwner={isOwner}
+            deletingRoundId={deletingRoundId} onDelete={deleteRound} formatDate={formatDate} />
         </section>
 
         <section className="rounded-3xl bg-white p-6 shadow-sm">

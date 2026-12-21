@@ -12,6 +12,8 @@ type RoundData = {
   play_date: string;
   hole_count: number;
   course_revision: number;
+  closed_at: string | null;
+  closed_hole_pars: number[] | null;
   golf_course_id: string | null;
   round_type?: "solo" | "group" | null;
 };
@@ -98,9 +100,16 @@ const [savingPlayers, setSavingPlayers] = useState(false);
   const [showParEditor, setShowParEditor] = useState(false);
   const [editingPars, setEditingPars] = useState<number[]>([]);
   const [savingPars, setSavingPars] = useState(false);
+  const closedRef = useRef(false);
+  const finishDialog = useRef<HTMLDialogElement>(null);
+  const [canFinish, setCanFinish] = useState(false);
+  const [finishBusy, setFinishBusy] = useState(false);
+  const [missingHoles, setMissingHoles] = useState<number | null>(null);
+  const [finishError, setFinishError] = useState("");
+  const isClosed = Boolean(round?.closed_at);
 
   const refreshPars = useCallback(async () => {
-    if (showParEditor) return;
+    if (showParEditor || closedRef.current) return;
 
     const { data: layoutData, error } = await supabase
       .from("golf_round_layouts")
@@ -116,7 +125,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
       .eq("round_id", roundId)
       .order("play_order", { ascending: true });
 
-    if (error || !layoutData) return;
+    if (error || !layoutData || closedRef.current) return;
 
     const parMap: Record<string, number[]> = {};
 
@@ -170,7 +179,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
       const userId = authData.user.id;
       const { data: roundData, error: roundError } = await supabase
         .from("golf_rounds")
-        .select("id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by, course_revision, golf_course_id")
+        .select("id, group_id, round_name, course_name, play_date, hole_count, round_type, created_by, course_revision, golf_course_id, closed_at, closed_hole_pars")
         .eq("id", roundId)
         .eq("group_id", groupId)
         .maybeSingle();
@@ -261,6 +270,16 @@ const [savingPlayers, setSavingPlayers] = useState(false);
         }
       }
 
+      if (roundData.closed_at && Array.isArray(roundData.closed_hole_pars)) {
+        generatedHoles.splice(roundData.hole_count);
+        for (let index = 0; index < roundData.hole_count; index++) {
+          const par = Number(roundData.closed_hole_pars[index] ?? 4);
+          const hole = generatedHoles[index];
+          if (hole) hole.par = par;
+          else generatedHoles.push({ number: index + 1, layoutId: null, layoutName: "", localNumber: index + 1, par });
+        }
+      }
+
       const scoreMap: Record<string, string> = {};
 
       (scoreData || []).forEach((score) => {
@@ -269,16 +288,25 @@ const [savingPlayers, setSavingPlayers] = useState(false);
       });
 
       const { data: check, error: checkError } = await supabase
-        .from("golf_rounds").select("course_revision")
+        .from("golf_rounds").select("course_revision, closed_at")
         .eq("id", roundId).eq("group_id", groupId).maybeSingle();
-      if (checkError || !check || check.course_revision !== roundData.course_revision) {
+      if (check?.closed_at) closedRef.current = true;
+      if (checkError || !check || check.course_revision !== roundData.course_revision || check.closed_at !== roundData.closed_at) {
         return fail("ข้อมูล Course เปลี่ยนหรือโหลดไม่ครบ กรุณากด Update อีกครั้ง");
       }
 
       const owner = groupData.owner_id === userId;
       const canManage = owner || roundData.created_by === userId;
       setCalculatorAccountId(userId);
+      closedRef.current = Boolean(roundData.closed_at);
       setRound(roundData as RoundData);
+      setCanFinish(canManage);
+      if (closedRef.current) {
+        setShowPlayerManager(false);
+        setShowCourseManager(false);
+        setShowParEditor(false);
+        setCalculator(null);
+      }
       setIsOwner(owner);
       setCanChangeCourse(canManage);
       setCanManagePlayers(canManage && roundData.round_type === "group");
@@ -303,19 +331,26 @@ const [savingPlayers, setSavingPlayers] = useState(false);
   }, [loadScorecard]);
 
   useEffect(() => {
+    if (round?.closed_at) return;
     const interval = setInterval(() => {
       void (async () => {
-        const {data} = await supabase.from("golf_rounds").select("course_revision").eq("id", roundId).single();
+        const {data} = await supabase.from("golf_rounds").select("course_revision, closed_at").eq("id", roundId).eq("group_id", groupId).single();
+        if (data?.closed_at) {
+          closedRef.current = true;
+          if (finishDialog.current?.open) finishDialog.current.close();
+          if (await loadScorecard()) setMessage("รอบนี้จบแล้ว คะแนนเปิดดูได้อย่างเดียว");
+          return;
+        }
         if (data && round && data.course_revision !== round.course_revision) setStaleCourse(true);
         else refreshPars();
       })();
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [refreshPars, round, roundId]);
+  }, [groupId, loadScorecard, refreshPars, round, roundId]);
 
   function updateScore(playerId: string, holeNumber: number, value: string) {
-    if (staleCourse || saving || refreshing || changingCourse) return;
+    if (closedRef.current || finishBusy || staleCourse || saving || refreshing || changingCourse) return;
     if (value !== "" && (!/^\d+$/.test(value) || Number(value) < 1)) {
       return;
     }
@@ -350,7 +385,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     }
   }
   async function openCourseManager() {
-    if (!canChangeCourse || !round?.golf_course_id || staleCourse || saving || refreshing || savingPlayers) return;
+    if (closedRef.current || !canChangeCourse || !round?.golf_course_id || staleCourse || saving || refreshing || savingPlayers) return;
     if (hasUnsavedScores()) { alert("กรุณาบันทึกคะแนนก่อนเปลี่ยน Course"); return; }
     const {data,error} = await supabase.from("golf_course_layouts").select("id,layout_name,hole_count,hole_pars").eq("golf_course_id",round.golf_course_id).order("layout_name");
     if (error) { alert(error.message); return; }
@@ -360,6 +395,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     setShowCourseManager(true);
   }
   async function changeCourse() {
+    if (closedRef.current) return;
     if (!round || !canChangeCourse || staleCourse || changingCourse || !newCourseId || hasUnsavedScores()) return;
     const slot = courseSlots.find(x => x.order === courseOrder);
     if (!slot) return;
@@ -378,7 +414,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
   }
 
   async function saveAllScores() {
-    if (!round || staleCourse || saving || refreshing || changingCourse) return;
+    if (!round || closedRef.current || finishBusy || staleCourse || saving || refreshing || changingCourse) return;
     setSaving(true);
     setMessage("");
 
@@ -413,6 +449,13 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     });
 
     if (error) {
+      if (error.message.includes("ROUND_CLOSED")) {
+        closedRef.current = true;
+        await loadScorecard();
+        setMessage("รอบนี้จบแล้ว ระบบไม่ได้บันทึกคะแนนที่เพิ่งแก้");
+        setSaving(false);
+        return;
+      }
       if (error.message.includes("COURSE_CHANGED")) setStaleCourse(true);
       setMessage(`บันทึกคะแนนไม่สำเร็จ: ${error.message}`);
     } else {
@@ -427,7 +470,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
     setSaving(false);
   }
 async function openPlayerManager() {
-  if (!canManagePlayers) return;
+  if (closedRef.current || !canManagePlayers) return;
 
   setMessage("");
 
@@ -486,7 +529,7 @@ function toggleManagePlayer(userId: string) {
   );
 }
 async function saveManagedPlayers() {
-  if (!canManagePlayers || savingPlayers) return;
+  if (closedRef.current || !canManagePlayers || savingPlayers) return;
 
   if (selectedPlayerIds.length === 0) {
     alert("ต้องมีผู้เล่นอย่างน้อย 1 คน");
@@ -566,6 +609,7 @@ async function saveManagedPlayers() {
   }
 
   async function savePars() {
+    if (closedRef.current) return;
     if (!isOwner) {
       setMessage("เฉพาะ Owner ของกลุ่มเท่านั้นที่แก้ไข Par ได้");
       return;
@@ -788,6 +832,60 @@ async function saveManagedPlayers() {
     return "bg-gray-950 text-white";
   }
 
+  async function beginFinish() {
+    if (!canFinish || closedRef.current || finishBusy || saving || savingPlayers || savingPars || changingCourse || staleCourse || refreshing) return;
+    if (hasUnsavedScores()) {
+      setMessage("บันทึกคะแนนที่แก้ไว้ก่อน แล้วค่อยกดจบรอบ");
+      return;
+    }
+    setFinishBusy(true);
+    setFinishError("");
+    setMessage("");
+    try {
+      const { data, error } = await supabase.rpc("finish_golf_group_round", { p_round_id: roundId, p_group_id: groupId }).single();
+      const result = data as { closed_at: string | null; missing_holes: number } | null;
+      if (error || !result) { setMessage("ตรวจคะแนนก่อนจบรอบไม่สำเร็จ ลองอีกครั้ง"); return; }
+      if (result.closed_at) {
+        closedRef.current = true;
+        await loadScorecard();
+        return;
+      }
+      setMissingHoles(result.missing_holes);
+      if (finishDialog.current && !finishDialog.current.open) finishDialog.current.showModal();
+    } catch {
+      setMessage("ตรวจคะแนนก่อนจบรอบไม่สำเร็จ ลองอีกครั้ง");
+    } finally {
+      setFinishBusy(false);
+    }
+  }
+
+  async function confirmFinish() {
+    if (!canFinish || closedRef.current || finishBusy || missingHoles === null) return;
+    setFinishBusy(true);
+    setFinishError("");
+    try {
+      const { data, error } = await supabase.rpc("finish_golf_group_round", {
+        p_round_id: roundId, p_group_id: groupId, p_expected_missing: missingHoles,
+      }).single();
+      const result = data as { closed_at: string | null } | null;
+      if (error?.message.includes("ROUND_PROGRESS_CHANGED")) {
+        setMissingHoles(null);
+        setFinishError("คะแนนเปลี่ยนจากอีกเครื่อง กดกลับไปตรวจ แล้วกดจบรอบใหม่");
+        return;
+      }
+      if (error || !result?.closed_at) { setFinishError("จบรอบไม่สำเร็จ ลองอีกครั้ง"); return; }
+      closedRef.current = true;
+      finishDialog.current?.close();
+      setRound((current) => current && { ...current, closed_at: result.closed_at });
+      await loadScorecard();
+      setMessage("จบรอบแล้ว เปิดดูได้จากแท็บประวัติรอบ");
+    } catch {
+      setFinishError("เชื่อมต่อไม่สำเร็จ ลองโหลดข้อมูลรอบอีกครั้ง");
+    } finally {
+      setFinishBusy(false);
+    }
+  }
+
   const currentHole = holes[currentHoleIndex];
 
   if (loading) {
@@ -853,10 +951,10 @@ async function saveManagedPlayers() {
     📅 {round.play_date} · {holes.length} หลุม · {players.length} คน
   </p>
 
-  {canChangeCourse && courseSlots.length > 0 && round.golf_course_id && (
+  {!isClosed && canChangeCourse && courseSlots.length > 0 && round.golf_course_id && (
     <button data-golf-button="secondary" type="button" onClick={openCourseManager} disabled={staleCourse || saving || refreshing || savingPlayers || changingCourse} className="rounded-lg border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs font-semibold text-green-800 disabled:opacity-50">🔄 เปลี่ยน Course</button>
   )}
-  {canManagePlayers && (
+  {!isClosed && canManagePlayers && (
     <button data-golf-button="secondary"
       type="button"
       onClick={openPlayerManager}
@@ -867,6 +965,34 @@ async function saveManagedPlayers() {
     </button>
   )}
 </div>
+
+          {isClosed && <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-900">
+            จบรอบแล้ว · เปิดดูได้อย่างเดียว
+          </p>}
+          {!isClosed && canFinish && <button data-golf-button="secondary" type="button"
+            onClick={beginFinish}
+            disabled={finishBusy || saving || savingPlayers || savingPars || changingCourse || staleCourse || refreshing}
+            className="mt-3 min-h-10 rounded-xl border border-green-200 px-3 text-sm font-semibold text-green-900 disabled:opacity-50">
+            {finishBusy ? "กำลังตรวจรอบ..." : "จบรอบ"}
+          </button>}
+          <dialog ref={finishDialog} aria-labelledby="finish-round-title"
+            onCancel={(event) => { if (finishBusy) event.preventDefault(); }}
+            className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl backdrop:bg-black/50">
+            <h2 id="finish-round-title" className="text-lg font-bold text-green-900">จบรอบนี้ไหม?</h2>
+            <p className="mt-2 text-sm">รอบจะย้ายไปประวัติ สมาชิกยังดูสกอร์ได้ แต่แก้คะแนนไม่ได้</p>
+            {missingHoles !== null && missingHoles > 0 && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+              ยังมี {missingHoles} หลุมที่จดสกอร์ไม่ครบ
+            </p>}
+            {finishError && <p role="alert" className="mt-3 text-sm text-red-800">{finishError}</p>}
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button data-golf-button="secondary" type="button" autoFocus onClick={() => finishDialog.current?.close()}
+                disabled={finishBusy} className="min-h-10 rounded-xl px-3 text-sm">กลับไปตรวจ</button>
+              <button data-golf-button="primary" type="button" onClick={confirmFinish} disabled={finishBusy || missingHoles === null}
+                className="min-h-10 rounded-xl bg-green-700 px-3 text-sm font-semibold text-white disabled:opacity-50">
+                {finishBusy ? "กำลังจบรอบ..." : "ยืนยันจบรอบ"}
+              </button>
+            </div>
+          </dialog>
 
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <button data-golf-button="choice" aria-expanded={showSummary}
@@ -892,7 +1018,7 @@ async function saveManagedPlayers() {
           </div>
         </section>
 {staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">Course มีการเปลี่ยนแปลงหรือข้อมูลไม่ครบ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button data-golf-button="text" type="button" onClick={refreshScores} className="underline">โหลดข้อมูลล่าสุด</button></div>}
-{showCourseManager && (
+{!isClosed && showCourseManager && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div className="w-full max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl space-y-3 [color-scheme:light]">
       <h2 className="text-lg font-bold text-green-900">🔄 เปลี่ยน Course</h2>
@@ -910,7 +1036,7 @@ async function saveManagedPlayers() {
     </div>
   </div>
 )}
-{showPlayerManager && canManagePlayers && (
+{!isClosed && showPlayerManager && canManagePlayers && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
 
@@ -1039,6 +1165,7 @@ async function saveManagedPlayers() {
             holes={holes}
             scores={calculator.scores}
             accountId={calculatorAccountId}
+            readOnly={isClosed}
             open={calculator.open}
             onClose={() => setCalculator((previous) => previous && { ...previous, open: false })}
           />
@@ -1198,7 +1325,7 @@ async function saveManagedPlayers() {
               </div>
             </section>
 
-            {showParEditor && isOwner && (
+            {!isClosed && showParEditor && isOwner && (
               <section className="rounded-2xl border border-green-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-lg font-bold text-green-900">
@@ -1329,6 +1456,9 @@ async function saveManagedPlayers() {
                         </p>
                       </div>
 
+                      {isClosed ? <span className={`flex h-11 w-14 items-center justify-center rounded-xl text-xl font-bold ${scoreClass}`}>
+                        {value || "–"}
+                      </span> :
                       <div className="flex shrink-0 items-center gap-2">
                         <button data-golf-button="icon"
                           type="button"
@@ -1366,13 +1496,14 @@ async function saveManagedPlayers() {
                         >
                           +
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
               </div>
             </section>
 
+            {!isClosed &&
             <section className="rounded-2xl bg-white p-4 shadow-sm">
               <button data-golf-button="secondary"
                 type="button"
@@ -1395,7 +1526,7 @@ async function saveManagedPlayers() {
               <p className="mt-2 text-center text-xs text-gray-500">
                 Update เพื่อดึงคะแนนล่าสุด และบันทึกคะแนนที่กรอกไว้
               </p>
-            </section>
+            </section>}
           </>
         )}
       </div>
