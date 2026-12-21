@@ -1,10 +1,11 @@
 
 "use client";
 
-import { useEffect, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { recoveryDestination } from "@/lib/passwordRecovery";
 
 export default function Home() {
+  const navigationFrame = useRef<number | null>(null);
   const [pressedMenu, setPressedMenu] = useState<string | null>(null);
   const [openingMenu, setOpeningMenu] = useState<string | null>(null);
 
@@ -16,11 +17,16 @@ export default function Home() {
 
     // Returning with Back can restore this page without remounting it.
     const resetOpeningMenu = () => {
+      if (navigationFrame.current !== null) cancelAnimationFrame(navigationFrame.current);
+      navigationFrame.current = null;
       setPressedMenu(null);
       setOpeningMenu(null);
     };
     window.addEventListener("pageshow", resetOpeningMenu);
-    return () => window.removeEventListener("pageshow", resetOpeningMenu);
+    return () => {
+      window.removeEventListener("pageshow", resetOpeningMenu);
+      if (navigationFrame.current !== null) cancelAnimationFrame(navigationFrame.current);
+    };
   }, []);
   const menus = [
     {
@@ -78,10 +84,15 @@ export default function Home() {
   }
 
   function goToPage(path: string | null) {
-    if (path) {
-      setOpeningMenu(path);
-      window.location.href = path;
-    }
+    if (!path || navigationFrame.current !== null) return;
+
+    setOpeningMenu(path);
+    // Allow a frame to paint the feedback before a fast page navigation.
+    navigationFrame.current = requestAnimationFrame(() => {
+      navigationFrame.current = requestAnimationFrame(() => {
+        window.location.href = path;
+      });
+    });
   }
 
   return (
