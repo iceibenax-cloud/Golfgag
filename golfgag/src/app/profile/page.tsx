@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
@@ -15,40 +16,6 @@ type Profile = {
   username: string;
   handicap_index: number | null;
 };
-
-type ScoreStats = {
-  hole_in_one: number;
-  albatross: number;
-  eagle: number;
-  birdie: number;
-  par_count: number;
-  bogey_count: number;
-  double_bogey_count: number;
-  blowup_count: number;
-};
-
-const emptyStats: ScoreStats = {
-  hole_in_one: 0,
-  albatross: 0,
-  eagle: 0,
-  birdie: 0,
-  par_count: 0,
-  bogey_count: 0,
-  double_bogey_count: 0,
-  blowup_count: 0,
-};
-
-function classifyHoleScore(strokes: number, par: number): keyof ScoreStats {
-  if (strokes === 1) return "hole_in_one";
-  const diff = strokes - par;
-  if (diff <= -3) return "albatross";
-  if (diff === -2) return "eagle";
-  if (diff === -1) return "birdie";
-  if (diff === 0) return "par_count";
-  if (diff === 1) return "bogey_count";
-  if (diff === 2) return "double_bogey_count";
-  return "blowup_count";
-}
 
 function calculateHandicapIndex(roundDifferentials: number[]): number | null {
   if (roundDifferentials.length === 0) return null;
@@ -75,16 +42,13 @@ function calculateHandicapIndex(roundDifferentials: number[]): number | null {
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [scoreStats, setScoreStats] = useState<ScoreStats>(emptyStats);
   const [calculatedHandicap, setCalculatedHandicap] = useState<number | null>(
     null
   );
-  const [roundsCountForHcp, setRoundsCountForHcp] = useState<number>(0);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const [statsMessage, setStatsMessage] = useState("");
 
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -119,29 +83,8 @@ export default function ProfilePage() {
         setProfile(data as Profile);
       }
 
-      const combinedStats: ScoreStats = { ...emptyStats };
       const roundDifferentials: number[] = [];
-
-      // 1. ดึงสถิติจากรอบในก๊วน (RPC เดิม)
-      const { data: statsData, error: statsError } =
-        await supabase.rpc("get_my_golf_statistics");
-
-      if (statsError) {
-        setStatsMessage("โหลดสถิติก๊วนไม่สำเร็จ: " + statsError.message);
-      } else if (statsData && statsData.length > 0) {
-        combinedStats.hole_in_one += Number(statsData[0].hole_in_one || 0);
-        combinedStats.albatross += Number(statsData[0].albatross || 0);
-        combinedStats.eagle += Number(statsData[0].eagle || 0);
-        combinedStats.birdie += Number(statsData[0].birdie || 0);
-        combinedStats.par_count += Number(statsData[0].par_count || 0);
-        combinedStats.bogey_count += Number(statsData[0].bogey_count || 0);
-        combinedStats.double_bogey_count += Number(
-          statsData[0].double_bogey_count || 0
-        );
-        combinedStats.blowup_count += Number(statsData[0].blowup_count || 0);
-      }
-
-      // 1b. ดึงคะแนนรายรอบของรอบในก๊วนเพื่อคำนวณ Handicap
+      // ดึงคะแนนของตัวเองในรอบก๊วนเพื่อคำนวณ Handicap
       const { data: myGroupPlayers } = await supabase
         .from("golf_round_players")
         .select("id, round_id")
@@ -156,16 +99,6 @@ export default function ProfilePage() {
         const playerToRound: Record<string, string> = {};
         myGroupPlayers.forEach((p) => {
           playerToRound[p.id] = p.round_id;
-        });
-
-        const { data: groupRoundsData } = await supabase
-          .from("golf_rounds")
-          .select("id, hole_count")
-          .in("id", groupRoundIds);
-
-        const holeCountByRound: Record<string, number> = {};
-        (groupRoundsData || []).forEach((r: any) => {
-          holeCountByRound[r.id] = Number(r.hole_count || 18);
         });
 
         // ดึง Par ของแต่ละหลุมจาก golf_round_layouts + golf_course_layouts
@@ -185,7 +118,7 @@ export default function ProfilePage() {
         const parByRoundHole: Record<string, Record<number, number>> = {};
         const holeCounterByRound: Record<string, number> = {};
 
-        (layoutRows || []).forEach((item: any) => {
+        (layoutRows || []).forEach((item) => {
           const rId = item.round_id;
           const layout = Array.isArray(item.golf_course_layouts)
             ? item.golf_course_layouts[0]
@@ -214,7 +147,7 @@ export default function ProfilePage() {
           { strokesSum: number; parSum: number; holesPlayed: number }
         > = {};
 
-        (groupScoresData || []).forEach((sc: any) => {
+        (groupScoresData || []).forEach((sc) => {
           const strokes = Number(sc.strokes);
           if (!strokes || strokes <= 0) return;
 
@@ -232,7 +165,7 @@ export default function ProfilePage() {
           perRoundAgg[rId].holesPlayed += 1;
         });
 
-        Object.entries(perRoundAgg).forEach(([rId, agg]) => {
+        Object.values(perRoundAgg).forEach((agg) => {
           if (agg.holesPlayed > 0) {
             const diff = agg.strokesSum - agg.parSum;
             const scaledDiff =
@@ -242,7 +175,7 @@ export default function ProfilePage() {
         });
       }
 
-      // 2. ดึงสถิติและคะแนนเฉพาะ "ตัวฉัน" (is_me = true) จากรอบ "เริ่มออกรอบ"
+      // ดึงคะแนนเฉพาะ "ตัวฉัน" (is_me = true) จากรอบ "เริ่มออกรอบ"
       const { data: casualRounds, error: casualRoundsError } = await supabase
         .from("casual_rounds")
         .select("id, hole_pars")
@@ -253,7 +186,7 @@ export default function ProfilePage() {
         const parsByRoundId: Record<string, number[]> = {};
         casualRounds.forEach((r) => {
           parsByRoundId[r.id] = Array.isArray(r.hole_pars)
-            ? r.hole_pars.map((p: any) => Number(p) || 4)
+            ? r.hole_pars.map((p: unknown) => Number(p) || 4)
             : [];
         });
 
@@ -289,9 +222,6 @@ export default function ProfilePage() {
               const strokes = Number(s.strokes);
 
               if (strokes > 0) {
-                const statKey = classifyHoleScore(strokes, par);
-                combinedStats[statKey] += 1;
-
                 if (!casualAgg[rId]) {
                   casualAgg[rId] = {
                     strokesSum: 0,
@@ -317,8 +247,6 @@ export default function ProfilePage() {
         }
       }
 
-      setScoreStats(combinedStats);
-      setRoundsCountForHcp(roundDifferentials.length);
       const computedHcp = calculateHandicapIndex(roundDifferentials);
       setCalculatedHandicap(computedHcp);
       setLoading(false);
@@ -418,70 +346,6 @@ export default function ProfilePage() {
         ? `+${displayHandicap.toFixed(1)}`
         : displayHandicap.toFixed(1);
 
-  const stats = [
-    {
-      label: "Hole in One",
-      short: "HIO",
-      value: scoreStats.hole_in_one,
-      emoji: "🏆",
-      color: "bg-amber-50 text-amber-700 border-amber-100",
-    },
-    {
-      label: "Albatross",
-      short: "ALBATROSS",
-      value: scoreStats.albatross,
-      emoji: "🦅",
-      color: "bg-purple-50 text-purple-700 border-purple-100",
-    },
-    {
-      label: "Eagle",
-      short: "EAGLE",
-      value: scoreStats.eagle,
-      emoji: "🦅",
-      color: "bg-blue-50 text-blue-700 border-blue-100",
-    },
-    {
-      label: "Birdie",
-      short: "BIRDIE",
-      value: scoreStats.birdie,
-      emoji: "🐦",
-      color: "bg-cyan-50 text-cyan-700 border-cyan-100",
-    },
-    {
-      label: "Par",
-      short: "PAR",
-      value: scoreStats.par_count,
-      emoji: "⛳",
-      color: "bg-green-50 text-green-700 border-green-100",
-    },
-    {
-      label: "Bogey",
-      short: "BOGEY",
-      value: scoreStats.bogey_count,
-      emoji: "➕",
-      color: "bg-yellow-50 text-yellow-700 border-yellow-100",
-    },
-    {
-      label: "Double Bogey",
-      short: "DOUBLE",
-      value: scoreStats.double_bogey_count,
-      emoji: "➕➕",
-      color: "bg-orange-50 text-orange-700 border-orange-100",
-    },
-    {
-      label: "เละ",
-      short: "TRIPLE+",
-      value: scoreStats.blowup_count,
-      emoji: "💥",
-      color: "bg-red-50 text-red-700 border-red-100",
-    },
-  ];
-
-  const totalScores = stats.reduce(
-    (total, stat) => total + stat.value,
-    0
-  );
-
   return (
     <main className="min-h-screen bg-[#f5f7ef] px-4 py-6 text-[#24452f]">
       <div className="mx-auto max-w-2xl space-y-5">
@@ -514,6 +378,19 @@ export default function ProfilePage() {
           </div>
         </section>
 
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white p-4 shadow-sm sm:px-6" aria-label="แต้มต่อกอล์ฟ">
+          <p className="text-sm">
+            Handicap <span className="text-gray-500">(ประมาณการ)</span>{" "}
+            <strong className="ml-1 text-lg">{formattedHandicap}</strong>
+          </p>
+          <Link
+            href="/golf-statistics"
+            data-golf-button="secondary"
+            className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold"
+          >
+            ดูสถิติกอล์ฟ <span className="ml-2" aria-hidden="true">→</span>
+          </Link>
+        </section>
         <section className="rounded-3xl bg-white p-6 shadow-sm">
           <h2 className="mb-5 text-lg font-bold">ข้อมูลส่วนตัว</h2>
 
@@ -627,71 +504,6 @@ export default function ProfilePage() {
           {pinMessage && (
             <p className="mt-4 text-center text-sm">{pinMessage}</p>
           )}
-        </section>
-
-        <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-bold">Golf Statistics</h2>
-              <p className="mt-1 text-xs text-gray-500">
-                สรุปผลงานการเล่นกอล์ฟของคุณ (รวมรอบก๊วนและเริ่มออกรอบ)
-              </p>
-            </div>
-            <span className="text-3xl">📊</span>
-          </div>
-
-          <div className="mb-5 rounded-2xl bg-[#2f7048] p-5 text-white">
-            <p className="text-sm text-green-100">Handicap Index</p>
-            <div className="mt-1 flex items-end justify-between">
-              <p className="text-4xl font-bold">{formattedHandicap}</p>
-              <span className="text-sm text-green-100">
-                {displayHandicap == null
-                  ? "ยังไม่มีข้อมูล"
-                  : `จาก ${roundsCountForHcp} รอบ`}
-              </span>
-            </div>
-          </div>
-
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-bold">สถิติแต่ละประเภท</p>
-            <p className="text-xs text-gray-400">
-              รวม {totalScores.toLocaleString("th-TH")} ครั้ง
-            </p>
-          </div>
-
-          {statsMessage && (
-            <p className="mb-3 text-center text-sm text-red-600">
-              {statsMessage}
-            </p>
-          )}
-
-          <div className="grid grid-cols-3 gap-3">
-            {stats.map((stat) => (
-              <div
-                key={stat.short}
-                className={`rounded-2xl border p-4 ${stat.color}`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold tracking-wide">
-                    {stat.short}
-                  </span>
-                  <span className="text-lg">{stat.emoji}</span>
-                </div>
-
-                <p className="mt-2 text-3xl font-bold">
-                  {stat.value.toLocaleString("th-TH")}
-                </p>
-
-                <p className="mt-1 text-xs opacity-80">
-                  {stat.label}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <p className="mt-4 text-center text-xs text-gray-400">
-            เละ = Triple Bogey ขึ้นไป
-          </p>
         </section>
 
         <button data-golf-button="danger-soft"
