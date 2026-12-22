@@ -129,7 +129,6 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
     if (!owner || !showProgress) return;
     let active = true;
     async function loadProgress() {
-      setProgress(null);
       setProgressError(false);
       try {
         const { data, error } = await supabase.rpc("get_golf_tournament_scorecard_progress", {
@@ -144,12 +143,17 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
     }
     void loadProgress();
     return () => { active = false; };
-  }, [id, owner, showProgress, progressPage, progressRefresh, revision, round?.cards_waiting_submission, round?.cards_submitted]);
+  }, [id, owner, showProgress, progressPage, progressRefresh, revision]);
+
+  function changeProgressPage(next: number) {
+    if (next !== progressPage) setProgress(null);
+    setProgressPage(next);
+  }
 
   function reload() {
     if (!stale && round?.can_score && inputChanged &&
       !window.confirm("อัปเดตและทิ้งคะแนนที่ยังไม่ได้บันทึก?")) return;
-    setError(""); setNotice(""); setState("loading"); setProgressPage(0); setRevision(n => n + 1);
+    setError(""); setNotice(""); setState("loading"); changeProgressPage(0); setRevision(n => n + 1);
   }
 
   function selectHole(n: number) {
@@ -207,6 +211,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
+      setProgressRefresh(n => n + 1);
       if (close) setInput(String(result.strokes?.[hole - 1] || ""));
       onStatusChange(result.closed ? "completed" : "in_progress");
       setNotice(close ? "ปิดการกรอกสกอร์แล้ว" : "เริ่มการแข่งขันแล้ว ผู้เล่นเปิดหน้านี้เพื่อกรอกสกอร์ได้");
@@ -244,6 +249,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
+      setProgressRefresh(n => n + 1);
       const savedMessage = pickup ? "หลุม " + hole + " · เก็บลูก (0 แต้ม)" : "บันทึกสกอร์หลุม " + hole + " แล้ว";
       if ((action === "next" || pickup) && result.strokes) {
         const nextAfterCurrent = result.strokes.findIndex((score, index) => index >= hole && score === null);
@@ -324,6 +330,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
       }
       const result = data as StrokeRound;
       setRound(result);
+      setProgressRefresh(n => n + 1);
       setInput(String(result.strokes?.[hole - 1] || ""));
       setNotice(submit ? "ยืนยันส่งสกอร์ให้ผู้จัดแล้ว" : "ยกเลิกส่งแล้ว แก้สกอร์ได้อีกครั้ง");
     } catch {
@@ -359,7 +366,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                 <p>กรอกครบ {(showProgress ? progress?.complete : undefined) ?? round.cards_complete}/{round.cards_total} คน{round.cards_submitted != null ? " · ยืนยันส่งแล้ว " + (showProgress ? progress?.submitted ?? round.cards_submitted : round.cards_submitted) + " คน" : ""}</p>
                 {round.cards_waiting_submission != null && (
                   <>
-                    <button data-golf-button="text" type="button" onClick={() => { setProgressPage(0); setShowProgress(v => !v); }}
+                    <button data-golf-button="text" type="button" onClick={() => { setProgress(null); setProgressError(false); setProgressPage(0); setShowProgress(v => !v); }}
                       aria-expanded={showProgress} aria-controls="tournament-scorecard-progress" className="min-h-11 font-semibold underline">
                       {showProgress ? "ซ่อนความคืบหน้า" : "ดูความคืบหน้าการจดสกอร์"}
                     </button>
@@ -367,7 +374,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                       <div id="tournament-scorecard-progress" className="space-y-2 rounded-xl border border-green-100 p-3">
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <p className="font-bold">กรอกครบแต่ยังไม่ส่ง {progress?.waiting ?? round.cards_waiting_submission} คน</p>
-                          <button data-golf-button="text" type="button" onClick={() => { setProgressPage(0); setProgressRefresh(n => n + 1); }}
+                          <button data-golf-button="text" type="button" onClick={() => { changeProgressPage(0); setProgressRefresh(n => n + 1); }}
                             className="min-h-11 text-xs font-semibold underline">อัปเดตความคืบหน้า</button>
                         </div>
                         {progressError ? <p role="alert">โหลดความคืบหน้าไม่สำเร็จ ลองอัปเดตอีกครั้ง</p>
@@ -384,8 +391,8 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                               ))}
                             </ul>
                           ) : <p>ไม่มีรายชื่อในหน้านี้</p>}
-                        {progressPage > 0 && <button data-golf-button="text" type="button" onClick={() => setProgressPage(v => v - 1)} className="mr-2 min-h-11 underline">รายชื่อก่อนหน้า</button>}
-                        {progress && (progressPage + 1) * PROGRESS_PAGE_SIZE < progress.total && <button data-golf-button="text" type="button" onClick={() => setProgressPage(v => v + 1)} className="min-h-11 underline">รายชื่อถัดไป</button>}
+                        {progressPage > 0 && <button data-golf-button="text" type="button" onClick={() => changeProgressPage(progressPage - 1)} className="mr-2 min-h-11 underline">รายชื่อก่อนหน้า</button>}
+                        {progress && (progressPage + 1) * PROGRESS_PAGE_SIZE < progress.total && <button data-golf-button="text" type="button" onClick={() => changeProgressPage(progressPage + 1)} className="min-h-11 underline">รายชื่อถัดไป</button>}
                       </div>
                     )}
                   </>
@@ -439,12 +446,9 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                 )}
                 {round.can_score ? (
                   <form className="space-y-3 rounded-2xl border border-green-100 bg-white p-3 sm:p-4" onSubmit={e => { e.preventDefault(); void save("next"); }}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="font-bold text-green-950">คะแนนของฉัน</p>
-                        <p className="text-xs text-gray-600" aria-live="polite">{appearance.label}{score !== null && ` (${relativeToPar(score - par)})`}{stableford && score !== null && ` · ${Math.max(0,par+2-score)} แต้ม`}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
+                    <div className="grid items-start gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <p className="font-bold text-green-950">คะแนนของฉัน</p>
+                      <div className="flex items-center gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1">
                         <button data-golf-button="icon" type="button" aria-label="ลดสโตรก" onClick={() => stepScore(-1)} disabled={pending || stale || score == null || score <= 1}
                           className="h-11 w-11 rounded-xl bg-gray-100 text-xl font-bold text-gray-700 disabled:opacity-30">−</button>
                         <input aria-label="จำนวนสโตรก" type="number" inputMode="numeric" min={1} max={30} step={1} required value={input}
@@ -453,6 +457,7 @@ export default function TournamentStrokeRound({ id, owner, layouts, onStatusChan
                         <button data-golf-button="icon" type="button" aria-label="เพิ่มสโตรก" onClick={() => stepScore(1)} disabled={pending || stale || score === 30}
                           className="h-11 w-11 rounded-xl bg-gray-100 text-xl font-bold text-gray-700 disabled:opacity-30">+</button>
                       </div>
+                      <p className="min-h-8 text-xs text-gray-600 sm:col-start-1 sm:row-start-2" aria-live="polite">{appearance.label}{score !== null && ` (${relativeToPar(score - par)})`}{stableford && score !== null && ` · ${Math.max(0,par+2-score)} แต้ม`}{inputChanged && " · ยังไม่ได้บันทึก"}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button data-golf-button="primary" type="submit" disabled={pending || stale} className="min-h-11 grow rounded-xl bg-green-800 px-3 text-sm font-bold text-white disabled:opacity-50">{pending ? "กำลังบันทึก..." : "บันทึกแล้วไปต่อ"}</button>
