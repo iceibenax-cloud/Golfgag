@@ -1,0 +1,12 @@
+.golf-exp-monster {
+  background-image: url('/golf-exp-monsters.webp');
+  background-repeat: no-repeat;
+  background-size: 500% 700%;
+  background-position: var(--sprite-x) var(--sprite-y);
+  image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: reduce) {
+  .golf-exp-monster {
+    background-image: url('/golf-exp-monsters-static.webp');
+  }
+}
