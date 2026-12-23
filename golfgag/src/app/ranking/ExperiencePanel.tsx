@@ -11,6 +11,14 @@ const awards = [
   ["ครบ 18 / 9 หลุม","+18 / +9"],["Hole in One","+50"],["Albatross","+25"],
   ["Eagle","+3"],["Birdie","+2"],["Par","+1"],["Bogey","+0.5"],["Double Bogey","0"],["Triple Bogey ขึ้นไป","−1"]
 ];
+export function RankingHeader({children}:{children?:ReactNode}) {
+  return <header className="rounded-3xl bg-[#244b35] p-5 text-white sm:p-6">
+    <p className="text-sm font-semibold text-green-200">GOLFGAG RANKING</p>
+    <h1 className="mt-1 text-2xl font-bold">🏆 อันดับในก๊วน</h1>
+    <p className="mt-2 text-sm text-green-100">อันดับสกอร์จริง (Gross) และ EXP วิวัฒนาการมอนสเตอร์</p>
+    {children}
+  </header>;
+}
 export default function ExperiencePanel({groupId, showMembers, showDetails, children}: {groupId:string;showMembers:boolean;showDetails:boolean;children:ReactNode}) {
   const [result,setResult]=useState<Result>({state:"loading"});
   const [version,setVersion]=useState(0);
@@ -28,14 +36,18 @@ export default function ExperiencePanel({groupId, showMembers, showDetails, chil
     void fetchExp(); return ()=>{alive=false;};
   },[groupId,version]);
   const reload=()=>{setPage(0);setResult({state:"loading"});setVersion(v=>v+1);};
-  return <section className="space-y-3" aria-label="Golf EXP">
-    {result.state==="loading" && <p role="status" className="text-sm">กำลังโหลด EXP…</p>}
-    {result.state==="error" && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">โหลด EXP ไม่สำเร็จ ลองกดอัปเดต EXP อีกครั้ง</p>}
-    {result.state==="ready" && <MyExperience data={result.data.me}/>}
-    <div className="flex justify-between items-center gap-2">
-      <span className="text-xs font-bold text-[#55745d]">EXP Evolution</span>
-      <button type="button" data-golf-button="text" className="min-h-11 px-2 text-sm font-bold underline disabled:opacity-50" disabled={result.state==="loading"} onClick={reload}>อัปเดต EXP</button>
-    </div>
+  return <>
+    <RankingHeader>
+      <div className="mt-4 border-t border-white/20 pt-4">
+        {result.state==="loading" && <p role="status" className="text-sm text-green-100">กำลังโหลด EXP…</p>}
+        {result.state==="error" && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">โหลด EXP ไม่สำเร็จ ลองกดอัปเดต EXP อีกครั้ง</p>}
+        {result.state==="ready" && <MyExperience data={result.data.me}/>}
+        <div className="mt-2 flex justify-end">
+          <button type="button" className="min-h-11 rounded-xl border border-green-200/50 px-3 text-sm font-bold text-white hover:bg-white/10 disabled:opacity-50" disabled={result.state==="loading"} onClick={reload}>อัปเดต EXP</button>
+        </div>
+      </div>
+    </RankingHeader>
+    <section className="space-y-3 rounded-3xl bg-white p-4 shadow-sm sm:p-6" aria-label="Golf EXP">
     {children}
     {result.state==="ready" && showMembers && <>
       {result.data.members.some(m=>m.is_me) && <p className="rounded-xl bg-[#eef5ea] px-3 py-2 text-sm font-semibold">อันดับ EXP ของฉัน: {result.data.members.find(m=>m.is_me)?.position} / {result.data.members.length}</p>}
@@ -80,11 +92,12 @@ export default function ExperiencePanel({groupId, showMembers, showDetails, chil
         </div>)}
       </div>
     </details>}
-  </section>;
+  </section>
+  </>;
 }
 function MyExperience({data}:{data:Experience["me"]}) {
   const lv=experienceLevel(Number(data.exp));
-  return <div className="overflow-hidden rounded-2xl bg-[#244b35] p-3 text-white sm:p-4">
+  return <div className="overflow-hidden text-white">
     <div className="flex items-center gap-3">
       <div className="rounded-2xl bg-[#f5f7ef] p-1"><GolfMonster exp={lv.exp} large/></div>
       <div className="min-w-0 flex-1">

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import ExperiencePanel from "./ExperiencePanel";
+import ExperiencePanel, { RankingHeader } from "./ExperiencePanel";
 
 type Group = { id: string; group_name: string };
 type Membership = { golf_groups: Group | Group[] | null };
@@ -125,14 +125,19 @@ export default function RankingClient() {
     return () => { active = false; };
   }, [version]);
 
-  return (
+  if (groups.state !== "ready") return <>
+    <RankingHeader />
     <div className="space-y-4 rounded-3xl bg-white p-4 shadow-sm sm:p-6">
       {groups.state === "loading" && <p role="status">กำลังโหลดก๊วน…</p>}
       {groups.state === "login" && <p><Link className="font-bold underline" href="/login">เข้าสู่ระบบ</Link> เพื่อดูอันดับในก๊วนของคุณ</p>}
       {groups.state === "error" && (
         <p role="alert">โหลดก๊วนไม่สำเร็จ <button data-golf-button="text" type="button" className="min-h-11 font-bold underline" onClick={() => { setGroups({ state: "loading" }); setVersion((v) => v+1); }}>ลองใหม่</button></p>
       )}
-      {groups.state === "ready" && <ExperiencePanel key={selected} groupId={selected} showMembers={mode==="exp" && groups.data.length>0} showDetails={mode==="exp"}>
+    </div>
+  </>;
+
+  return (
+    <ExperiencePanel key={selected} groupId={selected} showMembers={mode==="exp" && groups.data.length>0} showDetails={mode==="exp"}>
           <div role="group" aria-label="ประเภทอันดับ" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef5ea] p-2">
             {(["score","exp"] as const).map(type => <button key={type} type="button" data-golf-button="choice" aria-pressed={mode===type} onClick={()=>setMode(type)} className={`min-h-11 rounded-xl px-2 font-bold ${mode===type?"bg-[#2f7048] text-white":""}`}>{type==="score"?"อันดับสกอร์":"EXP / Level"}</button>)}
           </div>
@@ -164,7 +169,6 @@ export default function RankingClient() {
           <Standings key={`${selected}:${holes}:${period}`} groupId={selected} holes={holes} period={period} />
           <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ ช่วงเวลานับจากวันออกรอบตามเวลาไทย คะแนนเฉลี่ยเท่ากันได้อันดับร่วม</p>
         </>}
-      </ExperiencePanel>}
-    </div>
+    </ExperiencePanel>
   );
 }
