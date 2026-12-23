@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import ExperiencePanel from "./ExperiencePanel";
 
 type Group = { id: string; group_name: string };
 type Membership = { golf_groups: Group | Group[] | null };
@@ -92,6 +93,7 @@ function Standings({ groupId, holes, period }: { groupId: string; holes: 9 | 18;
 export default function RankingClient() {
   const [groups, setGroups] = useState<Load<Group[]>>({ state: "loading" });
   const [selected, setSelected] = useState("");
+  const [mode, setMode] = useState<"score" | "exp">("exp");
   const [period, setPeriod] = useState<Period>("all");
   const [holes, setHoles] = useState<9 | 18>(18);
   const [version, setVersion] = useState(0);
@@ -130,16 +132,18 @@ export default function RankingClient() {
       {groups.state === "error" && (
         <p role="alert">โหลดก๊วนไม่สำเร็จ <button data-golf-button="text" type="button" className="min-h-11 font-bold underline" onClick={() => { setGroups({ state: "loading" }); setVersion((v) => v+1); }}>ลองใหม่</button></p>
       )}
-      {groups.state === "ready" && (groups.data.length === 0 ? (
-        <p>ยังไม่มีก๊วน <Link className="font-bold underline" href="/group">ไปที่ก๊วนของฉัน</Link></p>
-      ) : (
-        <>
-          <label className="block font-semibold">
+      {groups.state === "ready" && <>
+          <div role="group" aria-label="ประเภทอันดับ" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef5ea] p-2">
+            {(["score","exp"] as const).map(type => <button key={type} type="button" data-golf-button="choice" aria-pressed={mode===type} onClick={()=>setMode(type)} className={`min-h-11 rounded-xl px-2 font-bold ${mode===type?"bg-[#2f7048] text-white":""}`}>{type==="score"?"อันดับสกอร์":"EXP / Level"}</button>)}
+          </div>
+          {groups.data.length>0 && <label className="block font-semibold">
             เลือกก๊วน
             <select className="mt-1 w-full min-h-11 rounded-xl border border-[#aabdab] px-3 text-base" value={selected} onChange={(e) => setSelected(e.target.value)}>
               {groups.data.map((group) => <option key={group.id} value={group.id}>{group.group_name}</option>)}
             </select>
-          </label>
+          </label>}
+          {mode==="exp" ? <ExperiencePanel key={selected} groupId={selected} showMembers={groups.data.length>0}/> : groups.data.length===0 ?
+            <p>ยังไม่มีก๊วน <Link className="font-bold underline" href="/group">ไปที่ก๊วนของฉัน</Link></p> : <>
           <div role="group" aria-label="จำนวนหลุม" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef5ea] p-2">
             {([18, 9] as const).map((size) => (
               <button data-golf-button="choice" key={size} type="button" aria-pressed={size === holes} onClick={() => setHoles(size)}
@@ -159,8 +163,8 @@ export default function RankingClient() {
           </div>
           <Standings key={`${selected}:${holes}:${period}`} groupId={selected} holes={holes} period={period} />
           <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ ช่วงเวลานับจากวันออกรอบตามเวลาไทย คะแนนเฉลี่ยเท่ากันได้อันดับร่วม</p>
-        </>
-      ))}
+        </>}
+      </>}
     </div>
   );
 }
