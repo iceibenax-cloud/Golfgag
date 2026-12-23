@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { recoveryDestination } from "@/lib/passwordRecovery";
+import HomeMonsterBadge from "@/components/HomeMonsterBadge";
+import "./ranking/experience.css";
 
 export default function Home() {
   const navigationFrame = useRef<number | null>(null);
@@ -100,7 +102,7 @@ export default function Home() {
       <div className="mx-auto max-w-2xl space-y-5">
         <header className="rounded-3xl bg-[#244b35] p-6 text-white shadow-sm">
           <div className="flex items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-sm text-green-200">WELCOME TO</p>
               <h1 className="text-2xl font-bold">⛳ กอล์ฟๆ แก๊กๆ</h1>
               <p className="mt-1 text-sm text-green-100">
@@ -108,9 +110,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="shrink-0 rounded-full bg-white/15 px-4 py-2 text-sm">
-              Golfer
-            </div>
+            <HomeMonsterBadge />
           </div>
         </header>
 

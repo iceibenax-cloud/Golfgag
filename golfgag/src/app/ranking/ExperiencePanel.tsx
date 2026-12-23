@@ -43,7 +43,7 @@ export default function ExperiencePanel({groupId, showMembers, showDetails, chil
         {result.state==="error" && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">โหลด EXP ไม่สำเร็จ ลองกดอัปเดต EXP อีกครั้ง</p>}
         {result.state==="ready" && <MyExperience data={result.data.me}/>}
         <div className="mt-2 flex justify-end">
-          <button type="button" className="min-h-11 rounded-xl border border-green-200/50 px-3 text-sm font-bold text-white hover:bg-white/10 disabled:opacity-50" disabled={result.state==="loading"} onClick={reload}>อัปเดต EXP</button>
+          <button type="button" data-golf-button="inverse" className="min-h-11 rounded-xl border border-green-200/50 px-3 text-sm font-bold text-white hover:bg-white/10 disabled:opacity-50" disabled={result.state==="loading"} onClick={reload}>อัปเดต EXP</button>
         </div>
       </div>
     </RankingHeader>
