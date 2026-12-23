@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { sharedPlayerName } from "@/lib/sharedPlayerName";
 import GroupMemberDirectory, { type GroupMember } from "./GroupMemberDirectory";
 
 type GroupInfo = {
@@ -240,7 +241,7 @@ export default function GroupDetailClient({
 
       const { data: memberData, error: memberError } = await supabase
         .from("golf_group_members")
-        .select("id, user_id, member_id, member_name, role, joined_at")
+        .select("id, user_id, member_id, role, joined_at")
         .eq("group_id", groupId)
         .order("member_id", { ascending: true });
 
@@ -273,9 +274,9 @@ setMembers(
   ((memberData || []) as GroupMember[]).map((member) => ({
     ...member,
     nickname: nameMap.get(member.user_id)?.nickname ?? null,
-    full_name:
-      nameMap.get(member.user_id)?.full_name ||
-      member.member_name,
+    // RPC's legacy full_name key now holds only the first name.
+    full_name: nameMap.get(member.user_id)?.full_name ?? null,
+    member_name: sharedPlayerName(nameMap.get(member.user_id)?.nickname, nameMap.get(member.user_id)?.full_name),
   }))
 );
       }
@@ -1022,17 +1023,8 @@ setMembers(
                         />
                      <div className="min-w-0 flex-1">
   <p className="text-sm font-bold text-[#2f7048]">
-    {member.nickname ||
-      member.full_name ||
-      member.member_name ||
-      "ไม่ระบุชื่อ"}
+    {sharedPlayerName(member.nickname, member.full_name)}
   </p>
-
-  {member.nickname && (
-    <p className="text-xs text-gray-500">
-      {member.full_name || member.member_name}
-    </p>
-  )}
 </div>
                         {member.user_id === currentUserId && (
                           <span className="rounded-full bg-[#e2eddf] px-2 py-0.5 text-[11px] font-semibold text-[#2f7048]">

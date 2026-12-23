@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { sharedPlayerName } from "@/lib/sharedPlayerName";
 
 type CasualRound = {
   id: string;
@@ -80,15 +81,11 @@ export default function StartRoundPage() {
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("display_name, full_name")
+        .select("nickname, first_name")
         .eq("id", user.id)
         .maybeSingle();
 
-      const defaultName =
-        profile?.display_name ||
-        profile?.full_name ||
-        user.email?.split("@")[0] ||
-        "ฉัน";
+      const defaultName = sharedPlayerName(profile?.nickname, profile?.first_name, "ฉัน");
       setMyName(defaultName);
 
       const { data: rounds } = await supabase
