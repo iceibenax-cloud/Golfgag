@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { experienceLevel, formatExp, stages, thresholds } from "@/lib/golfExperience";
 import GolfMonster from "@/components/GolfMonster";
@@ -11,7 +11,7 @@ const awards = [
   ["ครบ 18 / 9 หลุม","+18 / +9"],["Hole in One","+50"],["Albatross","+25"],
   ["Eagle","+3"],["Birdie","+2"],["Par","+1"],["Bogey","+0.5"],["Double Bogey","0"],["Triple Bogey ขึ้นไป","−1"]
 ];
-export default function ExperiencePanel({groupId, showMembers}: {groupId:string;showMembers:boolean}) {
+export default function ExperiencePanel({groupId, showMembers, showDetails, children}: {groupId:string;showMembers:boolean;showDetails:boolean;children:ReactNode}) {
   const [result,setResult]=useState<Result>({state:"loading"});
   const [version,setVersion]=useState(0);
   const [page,setPage]=useState(0);
@@ -29,16 +29,17 @@ export default function ExperiencePanel({groupId, showMembers}: {groupId:string;
   },[groupId,version]);
   const reload=()=>{setPage(0);setResult({state:"loading"});setVersion(v=>v+1);};
   return <section className="space-y-3" aria-label="Golf EXP">
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="font-bold">EXP Evolution</h2>
-      <button type="button" data-golf-button="text" className="min-h-11 px-2 text-sm font-bold underline disabled:opacity-50" disabled={result.state==="loading"} onClick={reload}>อัปเดต EXP</button>
-    </div>
     {result.state==="loading" && <p role="status" className="text-sm">กำลังโหลด EXP…</p>}
     {result.state==="error" && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">โหลด EXP ไม่สำเร็จ ลองกดอัปเดต EXP อีกครั้ง</p>}
-    {result.state==="ready" && <>
-      <MyExperience data={result.data.me}/>
-      {showMembers && result.data.members.some(m=>m.is_me) && <p className="rounded-xl bg-[#eef5ea] px-3 py-2 text-sm font-semibold">อันดับ EXP ของฉัน: {result.data.members.find(m=>m.is_me)?.position} / {result.data.members.length}</p>}
-      {showMembers && <div className="rounded-2xl border border-[#dce9d9] p-3">
+    {result.state==="ready" && <MyExperience data={result.data.me}/>}
+    <div className="flex justify-between items-center gap-2">
+      <span className="text-xs font-bold text-[#55745d]">EXP Evolution</span>
+      <button type="button" data-golf-button="text" className="min-h-11 px-2 text-sm font-bold underline disabled:opacity-50" disabled={result.state==="loading"} onClick={reload}>อัปเดต EXP</button>
+    </div>
+    {children}
+    {result.state==="ready" && showMembers && <>
+      {result.data.members.some(m=>m.is_me) && <p className="rounded-xl bg-[#eef5ea] px-3 py-2 text-sm font-semibold">อันดับ EXP ของฉัน: {result.data.members.find(m=>m.is_me)?.position} / {result.data.members.length}</p>}
+      <div className="rounded-2xl border border-[#dce9d9] p-3">
         <h3 className="mb-1 font-bold">อันดับ EXP ตลอดเวลา</h3>
         <p className="mb-2 text-xs text-[#55745d]">เฉพาะสมาชิกก๊วนที่เลือก • EXP รวมรอบเดี่ยวและรอบก๊วน</p>
         {result.data.members.length===0?<p className="text-sm">ยังไม่มีสมาชิก</p>:<ol className="divide-y divide-[#e8efe6]">
@@ -60,9 +61,9 @@ export default function ExperiencePanel({groupId, showMembers}: {groupId:string;
           <span>หน้า {page+1}/{Math.ceil(result.data.members.length/10)}</span>
           <button type="button" data-golf-button="secondary" disabled={(page+1)*10>=result.data.members.length} onClick={()=>setPage(p=>p+1)} className="min-h-11 rounded-xl px-2 disabled:opacity-40">ถัดไป</button>
         </div>}
-      </div>}
+      </div>
     </>}
-    <details className="rounded-2xl border border-[#dce9d9] p-3 text-sm">
+    {showDetails && <details className="rounded-2xl border border-[#dce9d9] p-3 text-sm">
       <summary className="cursor-pointer font-bold">วิธีเก็บ EXP และทุกเลเวล</summary>
       <dl className="mt-3 space-y-1">
         {awards.map(([name,amount])=><div key={name} className="flex justify-between gap-2"><dt>{name}</dt><dd className="font-bold tabular-nums">{amount}</dd></div>)}
@@ -78,7 +79,7 @@ export default function ExperiencePanel({groupId, showMembers}: {groupId:string;
           </div>
         </div>)}
       </div>
-    </details>
+    </details>}
   </section>;
 }
 function MyExperience({data}:{data:Experience["me"]}) {

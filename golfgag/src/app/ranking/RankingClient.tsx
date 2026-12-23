@@ -132,7 +132,7 @@ export default function RankingClient() {
       {groups.state === "error" && (
         <p role="alert">โหลดก๊วนไม่สำเร็จ <button data-golf-button="text" type="button" className="min-h-11 font-bold underline" onClick={() => { setGroups({ state: "loading" }); setVersion((v) => v+1); }}>ลองใหม่</button></p>
       )}
-      {groups.state === "ready" && <>
+      {groups.state === "ready" && <ExperiencePanel key={selected} groupId={selected} showMembers={mode==="exp" && groups.data.length>0} showDetails={mode==="exp"}>
           <div role="group" aria-label="ประเภทอันดับ" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef5ea] p-2">
             {(["score","exp"] as const).map(type => <button key={type} type="button" data-golf-button="choice" aria-pressed={mode===type} onClick={()=>setMode(type)} className={`min-h-11 rounded-xl px-2 font-bold ${mode===type?"bg-[#2f7048] text-white":""}`}>{type==="score"?"อันดับสกอร์":"EXP / Level"}</button>)}
           </div>
@@ -142,7 +142,7 @@ export default function RankingClient() {
               {groups.data.map((group) => <option key={group.id} value={group.id}>{group.group_name}</option>)}
             </select>
           </label>}
-          {mode==="exp" ? <ExperiencePanel key={selected} groupId={selected} showMembers={groups.data.length>0}/> : groups.data.length===0 ?
+          {mode==="exp" ? null : groups.data.length===0 ?
             <p>ยังไม่มีก๊วน <Link className="font-bold underline" href="/group">ไปที่ก๊วนของฉัน</Link></p> : <>
           <div role="group" aria-label="จำนวนหลุม" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef5ea] p-2">
             {([18, 9] as const).map((size) => (
@@ -164,7 +164,7 @@ export default function RankingClient() {
           <Standings key={`${selected}:${holes}:${period}`} groupId={selected} holes={holes} period={period} />
           <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ ช่วงเวลานับจากวันออกรอบตามเวลาไทย คะแนนเฉลี่ยเท่ากันได้อันดับร่วม</p>
         </>}
-      </>}
+      </ExperiencePanel>}
     </div>
   );
 }
