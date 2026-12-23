@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { sharedPlayerName } from "@/lib/sharedPlayerName";
 
 export type GroupMember = {
   id: string;
@@ -58,7 +59,7 @@ export default function GroupMemberDirectory({
   const tokens = clean(query).split(/\s+/).filter(Boolean);
   const matches = tokens.length
     ? members.filter((member) => {
-        const fields = clean([member.nickname, member.full_name, member.member_name, member.member_id].join(" "));
+        const fields = clean([member.nickname, member.full_name, member.member_id].join(" "));
         return tokens.every((token) => fields.includes(token));
       })
     : members;
@@ -141,8 +142,7 @@ export default function GroupMemberDirectory({
               ) : (
                 <ul className="divide-y divide-green-100">
                   {visible.map((member) => {
-                    const full = (member.full_name || member.member_name || "").trim();
-                    const display = member.nickname?.trim() || full || "ไม่ระบุชื่อ";
+                    const display = sharedPlayerName(member.nickname, member.full_name);
                     const expanded = detailId === member.id;
                     const date = expanded ? joinedDate(member.joined_at) : null;
                     const details = `group-member-details-${member.id}`;
@@ -160,15 +160,15 @@ export default function GroupMemberDirectory({
                             {Array.from(display)[0]}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-bold">{display}</span>
-                            {full && full !== display && <span className="block truncate text-xs text-gray-600">{full}</span>}
+                            <span className="block break-words text-sm font-bold">{display}</span>
+
                           </span>
                           {member.role === "owner" && <span className="shrink-0 rounded-full bg-[#28633f] px-2 py-1 text-xs font-bold text-white">เจ้าของก๊วน</span>}
                           <span aria-hidden="true" className="shrink-0 text-xs">{expanded ? "▲" : "▼"}</span>
                         </button>
                         <div id={details} hidden={!expanded} className="mx-1 my-1 rounded-xl bg-[#f5f7ef] px-3 py-2">
                           {expanded && <>
-                            {full && <p className="break-words text-sm font-semibold">{full}</p>}
+                            <p className="break-words text-sm font-semibold">{display}</p>
                             <p className="text-xs text-gray-600">Member ID: {member.member_id}</p>
                             {date && <p className="text-xs text-gray-600">เข้าร่วม {date}</p>}
                             {isOwner && member.role !== "owner" && (

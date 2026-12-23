@@ -5,6 +5,7 @@ import { RoundScorecard } from "@/components/RoundScorecard";
 import { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { sharedPlayerName } from "@/lib/sharedPlayerName";
 
 type CasualRound = {
   id: string;
@@ -128,7 +129,13 @@ function CasualScorecardContent() {
       .eq("round_id", roundId)
       .order("sort_order", { ascending: true });
 
-    setPlayers((playerData || []) as CasualPlayer[]);
+    // Historical self labels may contain the old full name. Derive the
+    // signed-in player's label from their profile; leave typed guest labels intact.
+    const { data: ownProfile } = account?.user?.id
+      ? await supabase.from("profiles").select("nickname, first_name").eq("id", account.user.id).maybeSingle()
+      : { data: null };
+    const ownName=sharedPlayerName(ownProfile?.nickname,ownProfile?.first_name,"ฉัน");
+    setPlayers(((playerData || []) as CasualPlayer[]).map(player=>player.is_me ? {...player,player_name:ownName}:player));
 
     const { data: scoreData } = await supabase
       .from("casual_round_scores")

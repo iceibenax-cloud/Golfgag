@@ -4,6 +4,7 @@ import { RoundGameCalculator } from "@/components/RoundGameCalculator";
 import { RoundScorecard } from "@/components/RoundScorecard";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
+import { sharedPlayerName } from "@/lib/sharedPlayerName";
 
 type RoundData = {
   id: string;
@@ -197,7 +198,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
         { data: scoreData, error: scoresError },
       ] = await Promise.all([
         supabase.from("golf_groups").select("owner_id").eq("id", groupId).maybeSingle(),
-        supabase.from("golf_round_players").select("id, user_id, member_name")
+        supabase.from("golf_round_players").select("id, user_id")
           .eq("round_id", roundId).order("joined_at", { ascending: true }),
         supabase.rpc("get_group_player_names", { p_group_id: groupId }),
         supabase.from("golf_round_layouts")
@@ -224,7 +225,8 @@ const [savingPlayers, setSavingPlayers] = useState(false);
         return {
           ...player,
           nickname: info?.nickname ?? null,
-          full_name: info?.full_name || player.member_name,
+          full_name: info?.full_name ?? null,
+          member_name: sharedPlayerName(info?.nickname, info?.full_name),
         };
       });
 
@@ -476,9 +478,9 @@ async function openPlayerManager() {
 
   const { data, error } = await supabase
     .from("golf_group_members")
-    .select("user_id, member_name")
+    .select("user_id")
     .eq("group_id", groupId)
-    .order("member_name", { ascending: true });
+    .order("user_id", { ascending: true });
 
   if (error) {
     setMessage(`โหลดรายชื่อสมาชิกไม่สำเร็จ: ${error.message}`);
@@ -507,9 +509,10 @@ setGroupMembers(
     return {
       ...member,
       nickname: info?.nickname ?? null,
-      full_name: info?.full_name || member.member_name,
+      full_name: info?.full_name ?? null,
+      member_name: sharedPlayerName(info?.nickname, info?.full_name),
     };
-  })
+  }).sort((a,b)=>a.member_name.localeCompare(b.member_name,"th"))
 );
 
   setSelectedPlayerIds(
@@ -558,9 +561,7 @@ async function saveManagedPlayers() {
   if (removedPlayers.length > 0) {
     const removedNames = removedPlayers
 .map((player) =>
-  player.nickname
-    ? `${player.nickname} (${player.full_name || player.member_name})`
-    : player.full_name || player.member_name
+  sharedPlayerName(player.nickname, player.full_name)
 )
       .join("\n");
 
@@ -770,7 +771,7 @@ async function saveManagedPlayers() {
           : "";
 
       if (s.completed === 0) {
-        lines.push(`${medal}${player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}: ยังไม่ลงสกอร์`);
+        lines.push(`${medal}${sharedPlayerName(player.nickname, player.full_name)}: ยังไม่ลงสกอร์`);
         return;
       }
 
@@ -780,7 +781,7 @@ async function saveManagedPlayers() {
       const splitText = parts.length > 0 ? ` (${parts.join(" / ")})` : "";
 
       lines.push(
-        `${medal}${player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}: ${s.totalStrokes} (${getDifferenceText(s.difference)})${splitText} [${s.completed}/${holes.length} หลุม]`
+        `${medal}${sharedPlayerName(player.nickname, player.full_name)}: ${s.totalStrokes} (${getDifferenceText(s.difference)})${splitText} [${s.completed}/${holes.length} หลุม]`
       );
 
       if (s.highlights.length > 0) {
@@ -1080,17 +1081,8 @@ async function saveManagedPlayers() {
             >
               <div className="min-w-0">
                 <p className="font-bold text-green-800">
-  {member.nickname ||
-    member.full_name ||
-    member.member_name ||
-    "ไม่ระบุชื่อ"}
+  {sharedPlayerName(member.nickname, member.full_name)}
 </p>
-
-{member.nickname && (
-  <p className="text-xs text-gray-500">
-    {member.full_name || member.member_name}
-  </p>
-)}
 
                 <p className="text-xs text-gray-500">
                   {isCurrentPlayer
@@ -1161,7 +1153,7 @@ async function saveManagedPlayers() {
 )}
         {calculator?.roundId === round.id && !staleCourse && (
           <RoundGameCalculator key={JSON.stringify([calculatorAccountId, round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="group"
-            players={players.map((player) => ({ id: player.id, name: player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ" }))}
+            players={players.map((player) => ({ id: player.id, name: sharedPlayerName(player.nickname, player.full_name) }))}
             holes={holes}
             scores={calculator.scores}
             accountId={calculatorAccountId}
@@ -1176,7 +1168,7 @@ async function saveManagedPlayers() {
             course={round.course_name}
             date={round.play_date}
             holes={holes}
-            players={players.map((player) => ({ id: player.id, name: player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ" }))}
+            players={players.map((player) => ({ id: player.id, name: sharedPlayerName(player.nickname, player.full_name) }))}
             scores={scores}
             getPlayerSummary={getPlayerSummary}
             getScoreStyle={getScoreStyle}
@@ -1204,7 +1196,7 @@ async function saveManagedPlayers() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-bold text-green-900">
-                        {player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}
+                        {sharedPlayerName(player.nickname, player.full_name)}
                       </p>
 
                       <p className="text-sm font-bold text-green-800">
@@ -1432,7 +1424,7 @@ async function saveManagedPlayers() {
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-gray-800">
-                          {player.nickname || player.full_name || player.member_name || "ไม่ระบุชื่อ"}
+                          {sharedPlayerName(player.nickname, player.full_name)}
                         </p>
 
                         <p className="text-xs text-gray-400">
