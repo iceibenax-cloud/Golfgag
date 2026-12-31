@@ -1,5 +1,7 @@
 "use client";
 
+import { GroupRoundGuestEditor } from "@/components/GroupRoundGuestEditor";
+
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { sharedPlayerName } from "@/lib/sharedPlayerName";
@@ -185,6 +187,7 @@ export default function GroupDetailClient({
   const [creatingRound, setCreatingRound] = useState(false);
   const [roundType, setRoundType] = useState<"solo" | "group">("group");
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
+  const [guestNames, setGuestNames] = useState<string[]>([]);
   const [roundName, setRoundName] = useState("");
   const [playDate, setPlayDate] = useState(getTodayLocalDate());
 
@@ -475,6 +478,7 @@ setMembers(
   }
 
   function openCreateRound() {
+    setGuestNames([]);
     setRoundType("group");
     setSelectedPlayerIds(currentUserId ? [currentUserId] : []);
     setRoundName("");
@@ -488,6 +492,7 @@ setMembers(
   function changeRoundType(type: "solo" | "group") {
     setRoundType(type);
     if (type === "solo") {
+      setGuestNames([]);
       setSelectedPlayerIds(currentUserId ? [currentUserId] : []);
     }
   }
@@ -791,10 +796,25 @@ setMembers(
         );
       }
 
+      if (roundType === "group") {
+        // The legacy creation trigger preselects all members; reconcile the
+        // requested roster and add guests atomically before showing the round.
+        const { error: guestError } = await supabase.rpc("manage_group_round_roster", {
+          p_round_id: roundData.id,
+          p_user_ids: effectivePlayerIds,
+          p_new_guest_names: guestNames,
+          p_remove_guest_ids: [],
+          p_confirm_delete: true,
+        });
+        if (guestError) {
+          await supabase.from("golf_rounds").delete().eq("id", roundData.id);
+          throw new Error("บันทึกรายชื่อผู้เล่นไม่สำเร็จ: " + guestError.message);
+        }
+      }
       setRoundListVersion((version) => version + 1);
       setShowCreateRound(false);
       setMessage(
-        `สร้างรอบเรียบร้อยแล้ว ${totalHoleCount} หลุม มีผู้เล่น ${selectedMembers.length} คน`
+        `สร้างรอบเรียบร้อยแล้ว ${totalHoleCount} หลุม มีผู้เล่น ${selectedMembers.length + (roundType === "group" ? guestNames.length : 0)} คน`
       );
     } catch (error) {
       const errorMessage =
@@ -983,12 +1003,12 @@ setMembers(
                     <div>
                       <p className="font-bold">เลือกผู้เล่น</p>
                       <p className="text-xs text-gray-500">
-                        เลือกได้สูงสุด {members.length} คน
+                        สมาชิก {members.length} คน + Guest
                       </p>
                     </div>
 
                     <span className="rounded-full bg-[#e2eddf] px-3 py-1.5 text-sm font-bold text-[#2f7048]">
-                      {selectedPlayerIds.length} คน
+                      {selectedPlayerIds.length + guestNames.length} คน
                     </span>
                   </div>
 
@@ -1034,6 +1054,7 @@ setMembers(
                       </label>
                     ))}
                   </div>
+                  <GroupRoundGuestEditor names={guestNames} onChange={setGuestNames} disabled={creatingRound} />
                 </div>
               )}
 

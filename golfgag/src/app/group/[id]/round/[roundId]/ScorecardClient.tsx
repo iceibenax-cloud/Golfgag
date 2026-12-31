@@ -1,5 +1,8 @@
 "use client";
 
+import { GroupRoundGuestEditor } from "@/components/GroupRoundGuestEditor";
+import { groupRoundPlayerName } from "@/lib/groupRoundGuests";
+
 import { RoundGameCalculator } from "@/components/RoundGameCalculator";
 import { RoundScorecard } from "@/components/RoundScorecard";
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -22,6 +25,7 @@ type RoundData = {
 type Player = {
   id: string;
   user_id?: string | null;
+  guest_name?: string | null;
   member_name: string;
   nickname?: string | null;
   full_name?: string | null;
@@ -97,6 +101,8 @@ const [groupMembers, setGroupMembers] = useState<
   }[]
 >([]);
 const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
+const [newGuestNames, setNewGuestNames] = useState<string[]>([]);
+const [removedGuestIds, setRemovedGuestIds] = useState<string[]>([]);
 const [savingPlayers, setSavingPlayers] = useState(false);
   const [showParEditor, setShowParEditor] = useState(false);
   const [editingPars, setEditingPars] = useState<number[]>([]);
@@ -198,7 +204,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
         { data: scoreData, error: scoresError },
       ] = await Promise.all([
         supabase.from("golf_groups").select("owner_id").eq("id", groupId).maybeSingle(),
-        supabase.from("golf_round_players").select("id, user_id")
+        supabase.from("golf_round_players").select("id, user_id, guest_name")
           .eq("round_id", roundId).order("joined_at", { ascending: true }),
         supabase.rpc("get_group_player_names", { p_group_id: groupId }),
         supabase.from("golf_round_layouts")
@@ -226,7 +232,7 @@ const [savingPlayers, setSavingPlayers] = useState(false);
           ...player,
           nickname: info?.nickname ?? null,
           full_name: info?.full_name ?? null,
-          member_name: sharedPlayerName(info?.nickname, info?.full_name),
+          member_name: groupRoundPlayerName({ ...player, nickname: info?.nickname, full_name: info?.full_name }),
         };
       });
 
@@ -521,6 +527,8 @@ setGroupMembers(
       .filter((id): id is string => Boolean(id))
   );
 
+  setNewGuestNames([]);
+  setRemovedGuestIds([]);
   setShowPlayerManager(true);
 }
 
@@ -552,8 +560,7 @@ async function saveManagedPlayers() {
 
   const removedPlayers = players.filter(
     (player) =>
-      !player.user_id ||
-      !selectedPlayerIds.includes(player.user_id)
+      player.user_id ? !selectedPlayerIds.includes(player.user_id) : removedGuestIds.includes(player.id)
   );
 
   let confirmDelete = false;
@@ -561,7 +568,7 @@ async function saveManagedPlayers() {
   if (removedPlayers.length > 0) {
     const removedNames = removedPlayers
 .map((player) =>
-  sharedPlayerName(player.nickname, player.full_name)
+  groupRoundPlayerName(player)
 )
       .join("\n");
 
@@ -579,10 +586,12 @@ async function saveManagedPlayers() {
 
   try {
     const { error } = await supabase.rpc(
-      "manage_round_players",
+      "manage_group_round_roster",
       {
         p_round_id: roundId,
         p_user_ids: selectedPlayerIds,
+        p_new_guest_names: newGuestNames,
+        p_remove_guest_ids: removedGuestIds,
         p_confirm_delete: confirmDelete,
       }
     );
@@ -771,7 +780,7 @@ async function saveManagedPlayers() {
           : "";
 
       if (s.completed === 0) {
-        lines.push(`${medal}${sharedPlayerName(player.nickname, player.full_name)}: ยังไม่ลงสกอร์`);
+        lines.push(`${medal}${groupRoundPlayerName(player)}: ยังไม่ลงสกอร์`);
         return;
       }
 
@@ -781,7 +790,7 @@ async function saveManagedPlayers() {
       const splitText = parts.length > 0 ? ` (${parts.join(" / ")})` : "";
 
       lines.push(
-        `${medal}${sharedPlayerName(player.nickname, player.full_name)}: ${s.totalStrokes} (${getDifferenceText(s.difference)})${splitText} [${s.completed}/${holes.length} หลุม]`
+        `${medal}${groupRoundPlayerName(player)}: ${s.totalStrokes} (${getDifferenceText(s.difference)})${splitText} [${s.completed}/${holes.length} หลุม]`
       );
 
       if (s.highlights.length > 0) {
@@ -1039,7 +1048,7 @@ async function saveManagedPlayers() {
 )}
 {!isClosed && showPlayerManager && canManagePlayers && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+    <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
 
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-lg font-bold text-green-900">
@@ -1057,7 +1066,7 @@ async function saveManagedPlayers() {
       </div>
 
       <p className="mb-4 text-xs text-gray-500">
-        เลือกสมาชิกที่ต้องการให้เข้าร่วมรอบนี้
+        เลือกสมาชิกและเพิ่ม Guest ที่ต้องการให้เข้าร่วมรอบนี้
       </p>
 
       <div className="max-h-[50vh] space-y-2 overflow-y-auto">
@@ -1109,14 +1118,23 @@ async function saveManagedPlayers() {
         })}
       </div>
 
+      {players.filter(player => player.guest_name).map(player => (
+        <label key={player.id} className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-green-200 p-3 text-sm">
+          <span className="min-w-0 break-words">{groupRoundPlayerName(player)}</span>
+          <input aria-label={`เก็บ ${player.guest_name} ในรอบ`} type="checkbox" checked={!removedGuestIds.includes(player.id)}
+            disabled={savingPlayers} onChange={() => setRemovedGuestIds(ids => ids.includes(player.id) ? ids.filter(id => id !== player.id) : [...ids, player.id])}
+            className="h-5 w-5 shrink-0 accent-green-700" />
+        </label>
+      ))}
+      <GroupRoundGuestEditor names={newGuestNames} onChange={setNewGuestNames} disabled={savingPlayers}
+        existing={players.filter(p => p.guest_name && !removedGuestIds.includes(p.id)).map(p => p.guest_name!)} />
       <div className="mt-4 rounded-xl bg-green-50 p-3 text-center text-sm font-semibold text-green-800">
-        เลือกทั้งหมด {selectedPlayerIds.length} คน
+        เลือกทั้งหมด {selectedPlayerIds.length + players.filter(p => p.guest_name && !removedGuestIds.includes(p.id)).length + newGuestNames.length} คน
       </div>
 
       {players.some(
         (player) =>
-          !player.user_id ||
-          !selectedPlayerIds.includes(player.user_id)
+          player.user_id ? !selectedPlayerIds.includes(player.user_id) : removedGuestIds.includes(player.id)
       ) && (
         <p className="mt-3 text-xs font-semibold text-red-600">
           ⚠️ คะแนนของผู้เล่นที่ถูกนำออกจะถูกลบด้วย
@@ -1153,7 +1171,7 @@ async function saveManagedPlayers() {
 )}
         {calculator?.roundId === round.id && !staleCourse && (
           <RoundGameCalculator key={JSON.stringify([calculatorAccountId, round.id, ...players.map(({ id }) => id).sort()])} roundId={round.id} scope="group"
-            players={players.map((player) => ({ id: player.id, name: sharedPlayerName(player.nickname, player.full_name) }))}
+            players={players.map((player) => ({ id: player.id, name: groupRoundPlayerName(player) }))}
             holes={holes}
             scores={calculator.scores}
             accountId={calculatorAccountId}
@@ -1168,7 +1186,7 @@ async function saveManagedPlayers() {
             course={round.course_name}
             date={round.play_date}
             holes={holes}
-            players={players.map((player) => ({ id: player.id, name: sharedPlayerName(player.nickname, player.full_name) }))}
+            players={players.map((player) => ({ id: player.id, name: groupRoundPlayerName(player) }))}
             scores={scores}
             getPlayerSummary={getPlayerSummary}
             getScoreStyle={getScoreStyle}
@@ -1196,7 +1214,7 @@ async function saveManagedPlayers() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-bold text-green-900">
-                        {sharedPlayerName(player.nickname, player.full_name)}
+                        {groupRoundPlayerName(player)}
                       </p>
 
                       <p className="text-sm font-bold text-green-800">
@@ -1424,7 +1442,7 @@ async function saveManagedPlayers() {
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-semibold text-gray-800">
-                          {sharedPlayerName(player.nickname, player.full_name)}
+                          {groupRoundPlayerName(player)}
                         </p>
 
                         <p className="text-xs text-gray-400">
