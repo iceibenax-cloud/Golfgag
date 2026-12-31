@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { recoveryDestination } from "@/lib/passwordRecovery";
 import HomeMonsterBadge from "@/components/HomeMonsterBadge";
+import HomeRoundQuickStart from "@/components/HomeRoundQuickStart";
 import "./ranking/experience.css";
 
 export default function Home() {
@@ -32,22 +33,10 @@ export default function Home() {
   }, []);
   const menus = [
     {
-      icon: "🏌️",
-      title: "เริ่มออกรอบ",
-      desc: "สร้างรอบและจดคะแนน",
-      path: "/start-round",
-    },
-    {
       icon: "👥",
       title: "ก๊วนของฉัน",
-      desc: "เข้าร่วมก๊วนกับเพื่อน",
+      desc: "จัดการสมาชิกและดูประวัติ",
       path: "/group",
-    },
-    {
-      icon: "🎁",
-      title: "Game & Lucky Draw",
-      desc: "สุ่มแบ่งทีมและจับรางวัล",
-      path: "/game-lucky-draw",
     },
     {
       icon: "📊",
@@ -60,6 +49,12 @@ export default function Home() {
       title: "Ranking",
       desc: "ดูอันดับสกอร์เฉลี่ยในก๊วน",
       path: "/ranking",
+    },
+    {
+      icon: "🎁",
+      title: "Game & Lucky Draw",
+      desc: "สุ่มแบ่งทีมและจับรางวัล",
+      path: "/game-lucky-draw",
     },
     {
       icon: "👤",
@@ -114,34 +109,22 @@ export default function Home() {
           </div>
         </header>
 
-        <section className="rounded-3xl bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-[#55745d]">
-                GOLFGAG TOURNAMENT
-              </p>
-              <h2 className="mt-2 text-2xl font-bold">ทัวร์นาเมนต์</h2>
-              <p className="mt-2 text-sm text-gray-500">
-                สร้างการแข่งขันและชวนเพื่อนร่วมสนุก
-              </p>
-            </div>
-            <span aria-hidden="true" className="shrink-0 text-5xl">🏆</span>
+        <HomeRoundQuickStart onNavigate={goToPage} />
+
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-green-100 bg-white p-4 shadow-sm sm:p-6">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-bold">🏆 ทัวร์นาเมนต์</h2>
+            <p className="mt-1 text-xs text-gray-500">สร้างการแข่งขัน</p>
           </div>
-          <button data-golf-button="primary"
-            data-home-menu="hero"
-            {...menuFeedback("/tournament")}
-            type="button"
-            onClick={() => goToPage("/tournament")}
-            className="mt-6 w-full rounded-xl bg-[#2f7048] px-6 py-3 font-semibold text-white transition hover:bg-[#244b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048]"
-          >
-            เข้าสู่ทัวร์นาเมนต์ →
-          </button>
+          <button data-golf-button="secondary" data-home-menu="hero" {...menuFeedback("/tournament")}
+            type="button" onClick={()=>goToPage("/tournament")}
+            className="shrink-0 rounded-xl border border-green-200 px-3 py-2 text-sm font-bold text-green-800">เข้าสู่ทัวร์</button>
         </section>
 
         <section>
           <h2 className="mb-4 text-xl font-bold">เมนูหลัก</h2>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
             {menus.map((menu) => (
               <button data-golf-button="card"
                 data-home-menu="tile"
@@ -150,25 +133,16 @@ export default function Home() {
                 type="button"
                 onClick={() => goToPage(menu.path)}
                 disabled={!menu.path}
-                className={`rounded-3xl border border-green-100 bg-white p-5 text-left shadow-sm transition ${
+                className={`min-w-0 rounded-2xl border border-green-100 bg-white p-3 text-left shadow-sm transition sm:p-5 ${
                   menu.path
                     ? "hover:-translate-y-1 hover:shadow-md"
                     : "cursor-not-allowed opacity-60"
                 }`}
               >
-                <div className="text-3xl">{menu.icon}</div>
-
-                <h3 className="mt-3 font-bold">{menu.title}</h3>
-
-                <p className="mt-1 text-sm text-gray-500">
+                <h3 className="break-words text-sm font-bold sm:text-base"><span aria-hidden="true">{menu.icon}</span> {menu.title}</h3>
+                <p className="mt-1 text-xs text-gray-500 sm:text-sm">
                   {menu.desc}
                 </p>
-
-                {menu.path && (
-                  <p className="mt-3 text-xs font-semibold text-[#2f7048]">
-                    แตะเพื่อเข้าใช้งาน →
-                  </p>
-                )}
 
                 {!menu.path && (
                   <p className="mt-3 text-xs text-gray-400">
