@@ -11,6 +11,8 @@ type CasualRound = {
   course_name: string;
   play_date: string;
   hole_count: number;
+  created_at: string;
+  closed_at: string | null;
 };
 
 type GolfCourse = {
@@ -35,6 +37,122 @@ function getTodayLocalDate() {
   return `${year}-${month}-${day}`;
 }
 
+const pageSize = 12;
+const roundFields = "id, round_name, course_name, play_date, hole_count, created_at, closed_at";
+
+function CasualRoundList({ userId, version, deletingRoundId, onDelete, formatDate }: {
+  userId: string;
+  version: number;
+  deletingRoundId: string | null;
+  onDelete: (round: CasualRound) => void;
+  formatDate: (date: string) => string;
+}) {
+  const [view, setView] = useState<"active" | "history">("active");
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const size = view === "active" && !expanded ? 3 : pageSize;
+  const key = JSON.stringify([userId, view, query, page, version, retry, size]);
+  const [result, setResult] = useState<{ key: string; rounds: CasualRound[]; more: boolean; error: boolean } | null>(null);
+  const [activeCount, setActiveCount] = useState<number | null>(null);
+  const ready = result?.key === key;
+  const rounds = ready ? result.rounds : [];
+
+  useEffect(() => {
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const offset = page * size;
+        const response = view === "active"
+          ? await supabase.from("casual_rounds").select(roundFields, { count: "exact" })
+            .eq("user_id", userId).is("closed_at", null)
+            .order("play_date", { ascending: false }).order("created_at", { ascending: false })
+            .order("id", { ascending: false }).range(offset, offset + size - 1)
+          : await supabase.rpc("list_casual_round_history", {
+            p_query: query.trim(), p_offset: offset,
+          });
+        if (!current) return;
+        if (response.error) throw response.error;
+        const rows = (response.data ?? []) as CasualRound[];
+        if (view === "active" && response.count !== null) setActiveCount(response.count);
+        const more = view === "active" ? (response.count ?? 0) > offset + size : rows.length > size;
+        setResult({ key, rounds: rows.slice(0, size), more, error: false });
+      } catch {
+        if (current) setResult({ key, rounds: [], more: false, error: true });
+      }
+    }, view === "history" && query ? 220 : 0);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [userId, key, page, query, size, view]);
+
+  function changeView(next: "active" | "history") {
+    setPage(0);
+    setExpanded(false);
+    setView(next);
+  }
+
+  return <>
+    <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#edf3ea] p-1" aria-label="รายการรอบกอล์ฟ">
+      <button data-golf-button="choice" type="button" aria-pressed={view === "active"} onClick={() => changeView("active")}
+        className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${view === "active" ? "bg-white text-[#24452f] shadow-sm" : "text-gray-600"}`}>
+        ยังไม่จบ{activeCount !== null ? ` (${activeCount})` : ""}
+      </button>
+      <button data-golf-button="choice" type="button" aria-pressed={view === "history"} onClick={() => changeView("history")}
+        className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${view === "history" ? "bg-white text-[#24452f] shadow-sm" : "text-gray-600"}`}>
+        ประวัติรอบ
+      </button>
+    </div>
+    {view === "history" && <label className="mt-3 block">
+      <span className="sr-only">ค้นหาชื่อรอบหรือสนาม</span>
+      <input type="search" value={query} maxLength={100} placeholder="ค้นหาชื่อรอบหรือสนาม"
+        onChange={(event) => { setQuery(event.target.value); setPage(0); }}
+        className="w-full rounded-xl border border-[#d4e2d3] px-3 py-2 text-sm text-gray-900" />
+    </label>}
+    <div className="mt-3 space-y-3" aria-busy={!ready}>
+      {!ready ? <p role="status" className="text-sm text-gray-600">กำลังโหลดรอบกอล์ฟ…</p>
+        : result.error ? <p role="alert" className="text-sm text-red-700">โหลดรายการรอบไม่สำเร็จ{" "}
+            <button data-golf-button="text" type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>ลองใหม่</button></p>
+        : rounds.length === 0 ? <p className="rounded-xl bg-[#f5f7ef] p-4 text-sm text-gray-600">
+          {view === "history" ? (query.trim() ? "ไม่พบรอบที่ตรงกับคำค้น" : "ยังไม่มีรอบที่จบแล้ว") : (page ? "ไม่มีรอบในหน้านี้" : "ไม่มีรอบที่ยังไม่จบ")}
+        </p>
+        : rounds.map((round) => <div key={round.id} className="rounded-2xl border border-[#e5ecdf] bg-[#f9faf6] p-4">
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 break-words font-bold text-[#24452f]">{round.round_name}</p>
+            <span className="shrink-0 rounded-full bg-[#e2eddf] px-2.5 py-1 text-xs font-bold text-[#2f7048]">
+              {round.closed_at ? "จบรอบแล้ว" : `${round.hole_count} หลุม`}
+            </span>
+          </div>
+          <p className="mt-1 break-words text-sm text-gray-600">{round.course_name} · {formatDate(round.play_date)}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a data-golf-button={round.closed_at ? "secondary" : "primary"} href={`/start-round/${round.id}`}
+              className={`inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold ${round.closed_at ? "border border-green-200 bg-white text-green-800" : "bg-[#2f7048] text-white"}`}>
+              {round.closed_at ? "ดูสกอร์การ์ด →" : "จดคะแนน →"}
+            </a>
+            {!round.closed_at && <button data-golf-button="danger-soft" type="button"
+              onClick={() => onDelete(round)} disabled={deletingRoundId === round.id}
+              className="min-h-10 rounded-lg px-3 text-xs font-semibold text-red-700 disabled:opacity-50">
+              {deletingRoundId === round.id ? "กำลังลบ..." : "ลบรอบ"}
+            </button>}
+          </div>
+        </div>)}
+    </div>
+    {ready && !result.error && (view === "active" && !expanded ? result.more &&
+      <button data-golf-button="text" type="button" onClick={() => setExpanded(true)}
+        className="mt-3 w-full rounded-lg p-2 text-sm font-bold text-[#2f7048]">
+        ดูรอบที่ยังไม่จบทั้งหมด ({activeCount}) →
+      </button>
+      : (page > 0 || result.more || expanded) && <div className="mt-3 flex flex-wrap justify-center gap-2">
+        {expanded && <button data-golf-button="secondary" type="button" onClick={() => { setExpanded(false); setPage(0); }}
+          className="min-h-10 rounded-xl px-3 text-sm">แสดง 3 รอบล่าสุด</button>}
+        {page > 0 && <button data-golf-button="secondary" type="button" onClick={() => setPage((n) => n - 1)}
+          className="min-h-10 rounded-xl px-3 text-sm">← ก่อนหน้า</button>}
+        {result.more && <button data-golf-button="secondary" type="button" onClick={() => setPage((n) => n + 1)}
+          className="min-h-10 rounded-xl px-3 text-sm">{view === "history" ? "ดูรอบเก่ากว่านี้ →" : "หน้าถัดไป →"}</button>}
+      </div>)}
+  </>;
+}
+
+
 export default function StartRoundPage() {
   const router = useRouter();
   const [currentUserId, setCurrentUserId] = useState("");
@@ -43,7 +161,7 @@ export default function StartRoundPage() {
   const [deletingRoundId, setDeletingRoundId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
-  const [pastRounds, setPastRounds] = useState<CasualRound[]>([]);
+  const [roundListVersion, setRoundListVersion] = useState(0);
 
   // ข้อมูลรอบ
   const [myName, setMyName] = useState("ฉัน");
@@ -87,16 +205,6 @@ export default function StartRoundPage() {
 
       const defaultName = sharedPlayerName(profile?.nickname, profile?.first_name, "ฉัน");
       setMyName(defaultName);
-
-      const { data: rounds } = await supabase
-        .from("casual_rounds")
-        .select("id, round_name, course_name, play_date, hole_count")
-        .eq("user_id", user.id)
-        .order("play_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(10);
-
-      setPastRounds(rounds || []);
 
       setPlayDate(getTodayLocalDate());
 
@@ -250,18 +358,20 @@ export default function StartRoundPage() {
     setDeletingRoundId(round.id);
     setMessage("");
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("casual_rounds")
       .delete()
       .eq("id", round.id)
-      .eq("user_id", currentUserId);
+      .eq("user_id", currentUserId)
+      .is("closed_at", null)
+      .select("id")
+      .maybeSingle();
 
-    if (error) {
-      setMessage(`ลบรอบไม่สำเร็จ: ${error.message}`);
+    if (error || !data) {
+      setMessage(`ลบรอบไม่สำเร็จ: ${error?.message || "รอบนี้จบแล้วหรือถูกลบไปแล้ว"}`);
+      setRoundListVersion(v => v+1);
     } else {
-      setPastRounds((current) =>
-        current.filter((item) => item.id !== round.id)
-      );
+      setRoundListVersion(v => v+1);
       setMessage(`ลบรอบ "${round.round_name}" เรียบร้อยแล้ว`);
     }
 
@@ -374,53 +484,11 @@ export default function StartRoundPage() {
           กลับหน้าหลัก
         </button>
 
-        {pastRounds.length > 0 && (
-          <section className="rounded-3xl border border-[#e2eddf] bg-white p-5 shadow-sm">
-            <h2 className="mb-3 text-lg font-bold text-[#24452f]">
-              📋 รอบที่เคยบันทึกไว้
-            </h2>
-            <div className="space-y-2.5">
-              {pastRounds.map((r) => (
-                <div
-                  key={r.id}
-                  className="flex items-center justify-between gap-2 rounded-2xl border border-[#e5ecdf] bg-[#f9faf6] p-3.5 transition hover:border-[#2f7048]"
-                >
-                  <div
-                    onClick={() => router.push(`/start-round/${r.id}`)}
-                    className="min-w-0 flex-1 cursor-pointer"
-                  >
-                    <p className="truncate font-bold text-[#24452f]">
-                      {r.round_name}
-                    </p>
-                    <p className="truncate text-xs text-gray-600">
-                      📍 {r.course_name} · {r.hole_count} หลุม
-                    </p>
-                    <p className="text-[11px] text-gray-400">📅 {r.play_date}</p>
-                  </div>
-
-                  <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <button data-golf-button="primary"
-                      type="button"
-                      onClick={() => router.push(`/start-round/${r.id}`)}
-                      className="rounded-xl bg-[#2f7048] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#245b39]"
-                    >
-                      เปิดการ์ด →
-                    </button>
-
-                    <button data-golf-button="danger-soft"
-                      type="button"
-                      onClick={() => deleteCasualRound(r)}
-                      disabled={deletingRoundId === r.id}
-                      className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-                    >
-                      {deletingRoundId === r.id ? "กำลังลบ..." : "🗑 ลบรอบ"}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        <section className="rounded-3xl border border-[#e2eddf] bg-white p-5 shadow-sm">
+          <h2 className="mb-3 text-lg font-bold text-[#24452f]">📋 รอบที่บันทึกไว้</h2>
+          <CasualRoundList userId={currentUserId} version={roundListVersion} deletingRoundId={deletingRoundId}
+            onDelete={deleteCasualRound} formatDate={date => new Date(date+"T00:00:00").toLocaleDateString("th-TH")} />
+        </section>
 
         <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
           <h1 className="text-xl font-bold text-[#24452f]">
@@ -625,7 +693,7 @@ export default function StartRoundPage() {
 
             <div className="rounded-2xl border border-[#e2eddf] bg-[#f9faf6] p-4">
               <label className="mb-2 block text-sm font-bold text-[#24452f]">
-                ผู้เล่น (คุณจดคะแนนให้ทุกคนได้ แต่สถิติเข้า Profile เฉพาะตัวคุณ)
+                ผู้เล่น (สถิติและ EXP นับเฉพาะบัญชีของคุณ ไม่รวม Guest)
               </label>
 
               <div className="mb-3 flex items-center gap-2 rounded-xl border border-[#cce0c8] bg-white p-2.5">
@@ -643,7 +711,7 @@ export default function StartRoundPage() {
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="พิมพ์ชื่อเพื่อน/คนร่วมก๊วน (ถ้ามี)..."
+                  placeholder="พิมพ์ชื่อ Guest (ถ้ามี)..."
                   value={guestInput}
                   onChange={(e) => setGuestInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -670,7 +738,7 @@ export default function StartRoundPage() {
                       key={idx}
                       className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-semibold text-gray-700"
                     >
-                      {g}
+                      {g} (Guest)
                       <button data-golf-button="icon-danger"
                         type="button"
                         onClick={() => removeGuest(idx)}
