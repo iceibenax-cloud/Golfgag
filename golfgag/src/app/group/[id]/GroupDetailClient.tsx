@@ -2,7 +2,7 @@
 
 import { GroupRoundGuestEditor } from "@/components/GroupRoundGuestEditor";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { sharedPlayerName } from "@/lib/sharedPlayerName";
 import GroupMemberDirectory, { type GroupMember } from "./GroupMemberDirectory";
@@ -184,6 +184,8 @@ export default function GroupDetailClient({
   const [copied, setCopied] = useState(false);
 
   const [showCreateRound, setShowCreateRound] = useState(false);
+  const [quickStart, setQuickStart] = useState(false);
+  const quickOpened = useRef<string | null>(null);
   const [creatingRound, setCreatingRound] = useState(false);
   const [roundType, setRoundType] = useState<"solo" | "group">("group");
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
@@ -477,17 +479,29 @@ setMembers(
     }
   }
 
-  function openCreateRound() {
+  function openCreateRound(fromShortcut = false) {
+    setQuickStart(fromShortcut);
     setGuestNames([]);
     setRoundType("group");
     setSelectedPlayerIds(currentUserId ? [currentUserId] : []);
-    setRoundName("");
+    setRoundName(fromShortcut ? `ออกรอบ ${new Date().toLocaleDateString("th-TH",{day:"numeric",month:"short"})}` : "");
     setPlayDate(getTodayLocalDate());
     setRoundNameError("");
     resetCourseSelection();
     setMessage("");
     setShowCreateRound(true);
   }
+
+  useEffect(()=>{
+    if(loading || !currentUserId || group?.id!==groupId || memberLoadFailed || quickOpened.current===groupId) return;
+    const url=new URL(window.location.href);
+    if(url.searchParams.get("start")!=="group") return;
+    if(!members.some(m=>m.user_id===currentUserId)) return;
+    quickOpened.current=groupId;
+    url.searchParams.delete("start");
+    window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+    openCreateRound(true);
+  },[loading,currentUserId,group,groupId,memberLoadFailed,members]);
 
   function changeRoundType(type: "solo" | "group") {
     setRoundType(type);
@@ -813,6 +827,10 @@ setMembers(
       }
       setRoundListVersion((version) => version + 1);
       setShowCreateRound(false);
+      if (quickStart) {
+        window.location.href = `/group/${groupId}/round/${roundData.id}`;
+        return;
+      }
       setMessage(
         `สร้างรอบเรียบร้อยแล้ว ${totalHoleCount} หลุม มีผู้เล่น ${selectedMembers.length + (roundType === "group" ? guestNames.length : 0)} คน`
       );
@@ -912,7 +930,7 @@ setMembers(
 
             <button data-golf-button="primary"
               type="button"
-              onClick={openCreateRound}
+              onClick={()=>openCreateRound()}
               className="shrink-0 rounded-xl bg-[#2f7048] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#245b39]"
             >
               ＋ สร้างรอบ
@@ -951,13 +969,13 @@ setMembers(
             <div className="my-auto w-full max-w-md rounded-3xl bg-white p-6 shadow-xl">
               <div className="text-center">
                 <div className="text-4xl">⛳</div>
-                <h2 className="mt-3 text-xl font-bold">สร้างรอบกอล์ฟ</h2>
+                <h2 className="mt-3 text-xl font-bold">{quickStart?"สร้างรอบก๊วน":"สร้างรอบกอล์ฟ"}</h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  เลือกรูปแบบการออกรอบของคุณ
+                  {quickStart?group?.group_name:"เลือกรูปแบบการออกรอบของคุณ"}
                 </p>
               </div>
 
-              <div className="mt-5 grid grid-cols-2 gap-3">
+              {!quickStart && <div className="mt-5 grid grid-cols-2 gap-3">
                 <button data-golf-button="choice" aria-pressed={roundType === "solo"}
                   type="button"
                   onClick={() => changeRoundType("solo")}
@@ -989,7 +1007,7 @@ setMembers(
                     เลือกสมาชิกที่จะร่วมเล่น
                   </span>
                 </button>
-              </div>
+              </div>}
 
               {roundType === "solo" && (
                 <div className="mt-5 rounded-xl border border-[#dce8d8] bg-[#f5f7ef] p-3 text-center text-sm text-[#24452f]">
@@ -1259,7 +1277,7 @@ setMembers(
                 <button data-golf-button="secondary"
                   type="button"
                   disabled={creatingRound}
-                  onClick={() => setShowCreateRound(false)}
+                  onClick={() => {setShowCreateRound(false);setQuickStart(false);}}
                   className="flex-1 rounded-xl bg-gray-100 py-3 text-sm font-semibold text-gray-700 disabled:opacity-50"
                 >
                   ยกเลิก
