@@ -15,6 +15,7 @@ type CasualRound = {
   play_date: string;
   hole_count: number;
   hole_pars: number[] | null;
+  closed_at: string | null;
 };
 
 type CasualPlayer = {
@@ -69,6 +70,13 @@ function CasualScorecardContent() {
   const [newCourseId, setNewCourseId] = useState("");
   const [changingCourse, setChangingCourse] = useState(false);
   const [staleCourse, setStaleCourse] = useState(false);
+  const closedRef = useRef(false);
+  const finishDialog = useRef<HTMLDialogElement>(null);
+  const [finishBusy, setFinishBusy] = useState(false);
+  const [missingHoles, setMissingHoles] = useState<number | null>(null);
+  const [memberMissingHoles, setMemberMissingHoles] = useState<number | null>(null);
+  const [finishError, setFinishError] = useState("");
+  const isClosed = Boolean(round?.closed_at);
 
   const loadScorecard = useCallback(async () => {
     if (!roundId) {
@@ -105,8 +113,15 @@ function CasualScorecardContent() {
       play_date: roundData.play_date || "",
       hole_count: Number(roundData.hole_count || 18),
       hole_pars: Array.isArray(roundData.hole_pars) ? roundData.hole_pars : null,
+      closed_at: roundData.closed_at ?? null,
     };
 
+    closedRef.current = Boolean(normalizedRound.closed_at);
+    if (closedRef.current) {
+      setShowCourseManager(false);
+      setCalculator(null);
+      if (finishDialog.current?.open) finishDialog.current.close();
+    }
     setCalculatorAccountId(account?.user?.id ?? null);
     setRound(normalizedRound);
     setStaleCourse(false);
@@ -123,25 +138,33 @@ function CasualScorecardContent() {
 
     setHoles(generatedHoles);
 
-    const { data: playerData } = await supabase
+    const { data: playerData, error: playerError } = await supabase
       .from("casual_round_players")
       .select("id, player_name, is_me, sort_order")
       .eq("round_id", roundId)
       .order("sort_order", { ascending: true });
 
+    if (playerError) {
+      setMessage("โหลดผู้เล่นไม่สำเร็จ กรุณาโหลดข้อมูลล่าสุด");
+      setStaleCourse(true); setLoading(false); return;
+    }
     // Historical self labels may contain the old full name. Derive the
     // signed-in player's label from their profile; leave typed guest labels intact.
     const { data: ownProfile } = account?.user?.id
       ? await supabase.from("profiles").select("nickname, first_name").eq("id", account.user.id).maybeSingle()
       : { data: null };
     const ownName=sharedPlayerName(ownProfile?.nickname,ownProfile?.first_name,"ฉัน");
-    setPlayers(((playerData || []) as CasualPlayer[]).map(player=>player.is_me ? {...player,player_name:ownName}:player));
+    setPlayers(((playerData || []) as CasualPlayer[]).map(player=>player.is_me ? {...player,player_name:ownName}:{...player,player_name:`${player.player_name} (Guest)`}));
 
-    const { data: scoreData } = await supabase
+    const { data: scoreData, error: scoresError } = await supabase
       .from("casual_round_scores")
       .select("player_id, hole_number, strokes")
       .eq("round_id", roundId);
 
+    if (scoresError) {
+      setMessage("โหลดคะแนนไม่สำเร็จ กรุณาโหลดข้อมูลล่าสุด");
+      setStaleCourse(true); setLoading(false); return;
+    }
     const scoreMap: Record<string, string> = {};
     (scoreData || []).forEach((score) => {
       scoreMap[`${score.player_id}-${score.hole_number}`] =
@@ -157,7 +180,21 @@ function CasualScorecardContent() {
     loadScorecard();
   }, [loadScorecard]);
 
+  useEffect(() => {
+    if (!round || round.closed_at) return;
+    const timer = window.setInterval(async () => {
+      const {data} = await supabase.from("casual_rounds").select("closed_at").eq("id", roundId).maybeSingle();
+      if (data?.closed_at && !closedRef.current) {
+        closedRef.current = true;
+        await loadScorecard();
+        setMessage("รอบนี้จบแล้ว คะแนนเปิดดูได้อย่างเดียว");
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [round, roundId, loadScorecard]);
+
   function updateScore(playerId: string, holeNumber: number, value: string) {
+    if (closedRef.current) return;
     if (value !== "" && (!/^\d+$/.test(value) || Number(value) < 1)) {
       return;
     }
@@ -177,10 +214,14 @@ function CasualScorecardContent() {
   }
 
   async function saveAllScores() {
-    if (!round || changingCourse || staleCourse) return;
+    if (!round || closedRef.current || changingCourse || staleCourse || finishBusy) return;
     setSaving(true);
     setMessage("");
-    const { data: latest, error: latestError } = await supabase.from("casual_rounds").select("course_name, hole_pars").eq("id", roundId).maybeSingle();
+    const { data: latest, error: latestError } = await supabase.from("casual_rounds").select("course_name, hole_pars, closed_at").eq("id", roundId).maybeSingle();
+    if (latest?.closed_at) {
+      closedRef.current = true; setSaving(false); await loadScorecard();
+      setMessage("รอบนี้จบแล้ว ไม่สามารถแก้ไขคะแนน"); return;
+    }
     if (latestError || !latest || latest.course_name !== round.course_name || JSON.stringify(latest.hole_pars) !== JSON.stringify(round.hole_pars)) {
       setStaleCourse(true); setSaving(false); setMessage("ข้อมูล Course เปลี่ยนหรือโหลดไม่ได้ กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก"); return;
     }
@@ -214,7 +255,10 @@ function CasualScorecardContent() {
       });
 
     if (error) {
-      setMessage(`บันทึกคะแนนไม่สำเร็จ: ${error.message}`);
+      if (error.message.includes("ROUND_CLOSED")) {
+        closedRef.current = true; await loadScorecard();
+        setMessage("รอบนี้จบแล้ว ไม่สามารถแก้ไขคะแนน");
+      } else setMessage(`บันทึกคะแนนไม่สำเร็จ: ${error.message}`);
     } else {
       const nextSaved = { ...savedScoresRef.current };
       rows.forEach((row) => {
@@ -233,7 +277,7 @@ function CasualScorecardContent() {
   }
 
   async function openCourseManager() {
-    if (!round || saving || changingCourse) return;
+    if (!round || closedRef.current || saving || changingCourse || finishBusy) return;
     if (hasUnsavedScores()) { setMessage("กรุณาบันทึกคะแนนก่อนเปลี่ยน Course"); return; }
     setChangingCourse(true);
     try {
@@ -262,7 +306,7 @@ function CasualScorecardContent() {
 
   async function changeCourse() {
     const slot = courseSlots.find(s => s.order === courseOrder);
-    if (!round || !slot || !newCourseId || changingCourse || saving || staleCourse) return;
+    if (!round || closedRef.current || !slot || !newCourseId || changingCourse || saving || staleCourse || finishBusy) return;
     if (hasUnsavedScores()) { setShowCourseManager(false); setMessage("กรุณาบันทึกคะแนนก่อนเปลี่ยน Course"); return; }
     setChangingCourse(true);
     try {
@@ -278,6 +322,41 @@ function CasualScorecardContent() {
       setMessage("เปลี่ยน Course เรียบร้อยแล้ว");
     } catch (e) { setShowCourseManager(false); setMessage(`เปลี่ยน Course ไม่สำเร็จ: ${e instanceof Error ? e.message : (e as {message?: string}).message || "Unknown error"}`); }
     finally { setChangingCourse(false); }
+  }
+
+  async function beginFinish() {
+    if (closedRef.current || finishBusy || saving || changingCourse || staleCourse) return;
+    if (hasUnsavedScores()) { setMessage("บันทึกคะแนนที่แก้ไว้ก่อน แล้วค่อยกดจบรอบ"); return; }
+    setFinishBusy(true); setFinishError(""); setMessage("");
+    try {
+      const {data,error} = await supabase.rpc("finish_casual_round",{p_round_id:roundId}).single();
+      const result = data as {closed_at:string|null;missing_holes:number;member_missing_holes:number}|null;
+      if(error || !result) throw error || new Error("ไม่พบรอบ");
+      if(result.closed_at) { closedRef.current=true; await loadScorecard(); return; }
+      setMissingHoles(result.missing_holes);
+      setMemberMissingHoles(result.member_missing_holes);
+      if (finishDialog.current && !finishDialog.current.open) finishDialog.current.showModal();
+    } catch { setMessage("ตรวจคะแนนก่อนจบรอบไม่สำเร็จ ลองอีกครั้ง"); }
+    finally { setFinishBusy(false); }
+  }
+
+  async function confirmFinish() {
+    if (closedRef.current || finishBusy || missingHoles===null || memberMissingHoles===null) return;
+    setFinishBusy(true); setFinishError("");
+    try {
+      const {data,error} = await supabase.rpc("finish_casual_round",{p_round_id:roundId,p_expected_missing:missingHoles,p_expected_member_missing:memberMissingHoles}).single();
+      const result = data as {closed_at:string|null}|null;
+      if(error?.message.includes("ROUND_PROGRESS_CHANGED")) {
+        setMissingHoles(null); setFinishError("คะแนนเปลี่ยนจากอีกเครื่อง กดกลับไปตรวจ แล้วกดจบรอบใหม่"); return;
+      }
+      if(error || !result?.closed_at) throw error || new Error("ยังไม่จบรอบ");
+      closedRef.current=true;
+      finishDialog.current?.close();
+      setRound(current=>current && {...current,closed_at:result.closed_at});
+      await loadScorecard();
+      setMessage("จบรอบแล้ว เปิดดูได้จากแท็บประวัติรอบ");
+    } catch { setFinishError("จบรอบไม่สำเร็จ ลองอีกครั้ง"); }
+    finally { setFinishBusy(false); }
   }
 
   function getPlayerSummary(playerId: string) {
@@ -503,7 +582,23 @@ function CasualScorecardContent() {
             📅 {round.play_date} · {holes.length} หลุม · {players.length} คน
           </p>
 
-          <button data-golf-button="secondary" type="button" disabled={saving || changingCourse || staleCourse} onClick={openCourseManager} className="mt-3 rounded-xl border border-green-700 bg-green-50 px-3 py-2 text-sm font-bold text-green-800 disabled:opacity-60">🔄 เปลี่ยน Course</button>
+          {isClosed ? <p className="mt-3 rounded-xl bg-green-50 p-3 text-sm font-semibold text-green-900">จบรอบแล้ว · เปิดดูได้อย่างเดียว</p> : <div className="mt-3 flex flex-wrap gap-2">
+            <button data-golf-button="secondary" type="button" disabled={saving || changingCourse || staleCourse || finishBusy} onClick={openCourseManager} className="rounded-xl border border-green-700 bg-green-50 px-3 py-2 text-sm font-bold text-green-800 disabled:opacity-60">🔄 เปลี่ยน Course</button>
+            <button data-golf-button="secondary" type="button" disabled={saving || changingCourse || staleCourse || finishBusy} onClick={beginFinish} className="rounded-xl border border-green-200 px-3 py-2 text-sm font-bold text-green-900 disabled:opacity-50">{finishBusy?"กำลังตรวจรอบ...":"จบรอบ"}</button>
+          </div>}
+          <p className="mt-2 text-xs text-gray-500">สถิติและ EXP นับเฉพาะบัญชีของคุณ ไม่รวม Guest · EXP ต้องจดครบ 9/18 หลุม</p>
+          <dialog ref={finishDialog} aria-labelledby="finish-casual-title" onCancel={e=>{if(finishBusy)e.preventDefault();}}
+            className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl backdrop:bg-black/50">
+            <h2 id="finish-casual-title" className="text-lg font-bold text-green-900">จบรอบนี้ไหม?</h2>
+            <p className="mt-2 text-sm">รอบจะย้ายไปประวัติ เปิดดูสกอร์ได้ แต่แก้คะแนนหรือ Course ไม่ได้</p>
+            {missingHoles!==null && missingHoles>0 && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">ยังมี {missingHoles} หลุมที่จดสกอร์ไม่ครบ</p>}
+            {memberMissingHoles!==null && memberMissingHoles>0 && <p className="mt-2 text-sm text-amber-900">สกอร์ของคุณยังไม่ครบ {memberMissingHoles} หลุม รอบที่ไม่ครบจะไม่นับสกอร์เฉลี่ยหรือ EXP</p>}
+            {finishError && <p role="alert" className="mt-3 text-sm text-red-800">{finishError}</p>}
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button data-golf-button="secondary" type="button" autoFocus disabled={finishBusy} onClick={()=>finishDialog.current?.close()} className="min-h-10 rounded-xl px-3 text-sm">กลับไปตรวจ</button>
+              <button data-golf-button="primary" type="button" disabled={finishBusy || missingHoles===null} onClick={confirmFinish} className="min-h-10 rounded-xl bg-green-700 px-3 text-sm font-semibold text-white disabled:opacity-50">{finishBusy?"กำลังจบรอบ...":"ยืนยันจบรอบ"}</button>
+            </div>
+          </dialog>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <button data-golf-button="choice" aria-expanded={showSummary}
               type="button"
@@ -529,7 +624,7 @@ function CasualScorecardContent() {
         </section>
 
         {staleCourse && <div className="rounded-xl bg-red-50 p-3 text-red-700">กรุณาโหลดข้อมูลล่าสุดก่อนบันทึก <button data-golf-button="text" type="button" className="underline" onClick={() => { if (!hasUnsavedScores() || window.confirm("ละทิ้งคะแนนที่ยังไม่ได้บันทึก?")) loadScorecard(); }}>โหลดข้อมูลล่าสุด</button></div>}
-{showCourseManager && (
+{!isClosed && showCourseManager && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div className="w-full max-w-md rounded-2xl bg-white p-5 text-gray-900 shadow-xl space-y-3 [color-scheme:light]">
       <h2 className="text-lg font-bold text-green-900">🔄 เปลี่ยน Course</h2>
@@ -553,6 +648,7 @@ function CasualScorecardContent() {
             holes={holes}
             scores={calculator.scores}
             accountId={calculatorAccountId}
+            readOnly={isClosed}
             open={calculator.open}
             onClose={() => setCalculator((previous) => previous && { ...previous, open: false })}
           />
@@ -774,6 +870,7 @@ function CasualScorecardContent() {
                         </p>
                       </div>
 
+                      {isClosed ? <span className={`flex h-11 w-14 items-center justify-center rounded-xl text-xl font-bold ${scoreClass}`}>{value || "–"}</span> :
                       <div className="flex shrink-0 items-center gap-2">
                         <button data-golf-button="icon"
                           type="button"
@@ -811,18 +908,18 @@ function CasualScorecardContent() {
                         >
                           +
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   );
                 })}
               </div>
             </section>
 
-            <section className="rounded-2xl bg-white p-4 shadow-sm">
+            {!isClosed && <section className="rounded-2xl bg-white p-4 shadow-sm">
               <button data-golf-button="primary"
                 type="button"
                 onClick={saveAllScores}
-                disabled={saving}
+                disabled={saving || finishBusy || staleCourse || changingCourse}
                 className="w-full rounded-xl bg-green-700 px-4 py-4 text-base font-bold text-white shadow-sm transition hover:bg-green-800 disabled:opacity-50"
               >
                 {saving ? "กำลังบันทึก..." : "💾 บันทึกคะแนนทุกคน"}
@@ -831,7 +928,7 @@ function CasualScorecardContent() {
               <p className="mt-2 text-center text-xs text-gray-500">
                 กดบันทึกเพื่อเก็บคะแนนลงระบบ
               </p>
-            </section>
+            </section>}
           </>
         )}
       </div>
