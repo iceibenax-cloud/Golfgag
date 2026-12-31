@@ -15,3 +15,9 @@ test("resume includes only open current-day or older personal/member rounds, new
   assert.deepEqual(results.map(r=>r.path),["/group/g1/round/group-current","/start-round/old"]);
   assert.equal(results[0].groupName,"ก๊วน A");
 });
+
+test("round picker keeps all eligible rounds, not just the first six",()=>{
+ const personal=Array.from({length:72},(_,i)=>row("round"+i,"2026-12-30","2026-12-30T15:00:00Z"));
+ const results=collectRoundShortcuts(personal,[],[],"2026-12-31");
+ assert.equal(results.length,72);
+});
