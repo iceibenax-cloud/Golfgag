@@ -22,5 +22,5 @@ export function collectRoundShortcuts(casual: RoundListRow[], group: RoundListRo
     ...group.filter(r=>!r.closed_at && r.play_date<=today && r.group_id && names.has(r.group_id)).map(r=>({...r,scope:"group" as const,groupName:names.get(r.group_id!),path:`/group/${encodeURIComponent(r.group_id!)}/round/${encodeURIComponent(r.id)}`})),
   ];
   const unique = [...new Map(rows.map(r=>[r.path,r])).values()];
-  return unique.sort((a,b)=>b.play_date.localeCompare(a.play_date) || (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0) || a.path.localeCompare(b.path)).slice(0,6);
+  return unique.sort((a,b)=>b.play_date.localeCompare(a.play_date) || (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0) || a.path.localeCompare(b.path));
 }
