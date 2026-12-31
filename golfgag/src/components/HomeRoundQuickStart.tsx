@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { recoveryDestination } from "@/lib/passwordRecovery";
 import { bangkokToday, collectRoundShortcuts, groupStartPath, type RoundListRow, type RoundShortcut, type ShortcutGroup } from "@/lib/homeRoundShortcuts";
 
-type State = { status:"loading"|"login"|"error"|"ready"; groups:ShortcutGroup[]; rounds:RoundShortcut[]; groupError?:boolean; roundError?:boolean };
+type State = { status:"loading"|"login"|"error"|"ready"; groups:ShortcutGroup[]; rounds:RoundShortcut[]; groupError?:boolean; roundError?:boolean; accountId?:string };
 const empty = (status:State["status"]):State => ({status,groups:[],rounds:[]});
 const roundFields="id,round_name,course_name,play_date,created_at,closed_at";
 
@@ -16,6 +16,11 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
   const [selected,setSelected]=useState("");
   const [search,setSearch]=useState("");
   const dialog=useRef<HTMLDialogElement>(null);
+  const roundFetch=useRef(0);
+  const mounted=useRef(true);
+  const [popupRounds,setPopupRounds]=useState<RoundShortcut[]>([]);
+  const [popupStatus,setPopupStatus]=useState<"loading"|"ready"|"error">("loading");
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;roundFetch.current++;};},[]);
   useEffect(()=>{
     if(recoveryDestination(window.location.hash)) return;
     let active=true,seq=0,userId:string|null=null,timer:ReturnType<typeof setTimeout>|undefined;
@@ -25,11 +30,11 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
         const {data,error}=await supabase.auth.getUser();
         if(!active||request!==seq) return;
         if(data.user?.is_anonymous || (!data.user&&(!error||error.name==="AuthSessionMissingError"))) {
-          userId=null;setState(empty("login"));setSheet(null);return;
+          userId=null;roundFetch.current++;setPopupRounds([]);setState(empty("login"));setSheet(null);return;
         }
         if(error||!data.user) throw error || new Error("No account");
         const uid=data.user.id;
-        if(userId!==uid){setState(empty("loading"));setSheet(null);}
+        if(userId!==uid){roundFetch.current++;setPopupRounds([]);setState(empty("loading"));setSheet(null);}
         userId=uid;
         const today=bangkokToday();
         const [membership,personal,group]=await Promise.all([
@@ -49,7 +54,7 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
         groups.sort((a,b)=>a.group_name.localeCompare(b.group_name,"th"));
         const rounds=collectRoundShortcuts((personal.error?[]:personal.data??[]) as RoundListRow[],
           (group.error?[]:group.data??[]) as RoundListRow[],groups,today);
-        setState({status:"ready",groups,rounds,groupError:!!membership.error,roundError:!!personal.error||!!group.error||!!membership.error});
+        setState({status:"ready",accountId:uid,groups,rounds,groupError:!!membership.error,roundError:!!personal.error||!!group.error||!!membership.error});
       } catch {
         if(active&&request===seq){setState(empty("error"));setSheet(null);}
       }
@@ -60,9 +65,9 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
     window.addEventListener("pageshow",onShow);
     document.addEventListener("visibilitychange",onVisible);
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
-      if(event==="SIGNED_OUT"){seq++;userId=null;setState(empty("login"));setSheet(null);}
+      if(event==="SIGNED_OUT"){seq++;roundFetch.current++;userId=null;setPopupRounds([]);setState(empty("login"));setSheet(null);}
       else if(event==="SIGNED_IN" && session?.user.id!==userId){
-        seq++;userId=null;setState(empty("loading"));setSheet(null);
+        seq++;roundFetch.current++;userId=null;setPopupRounds([]);setState(empty("loading"));setSheet(null);
         if(timer)clearTimeout(timer);
         timer=setTimeout(()=>{if(active)void load();},0);
       }
@@ -82,6 +87,65 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
     if(state.status!=="ready")return;
     if(state.groups.length===1){onNavigate(groupStartPath(state.groups[0].id));return;}
     setSelected(state.groups[0]?.id??"");setSearch("");setSheet("groups");
+  }
+
+  // A homepage tap always opens the chooser, even for one active round.
+  // The initial homepage query stays small. On demand, read the entire
+  // eligible personal and group lists in bounded pages with stable ordering.
+  async function openRounds() {
+    if (state.status !== "ready" || !state.accountId) return;
+    const uid=state.accountId, request=++roundFetch.current;
+    setPopupRounds(state.rounds);
+    setPopupStatus("loading");
+    setSheet("rounds");
+    const stillCurrent=()=>mounted.current&&request===roundFetch.current;
+    try {
+      const {data:account,error:authError}=await supabase.auth.getUser();
+      if(!stillCurrent())return;
+      if(authError||account.user?.id!==uid||account.user.is_anonymous) {
+        setPopupRounds([]); setSheet(null);setRetry(r=>r+1);return;
+      }
+      const today=bangkokToday();
+      const membership=await supabase.from("golf_group_members").select("group_id,golf_groups(id,group_name)").eq("user_id",uid);
+      if(!stillCurrent())return;
+      if(membership.error)throw membership.error;
+      const groups:ShortcutGroup[]=[];
+      for(const item of membership.data??[]){
+        const g=Array.isArray(item.golf_groups)?item.golf_groups[0]:item.golf_groups;
+        if(g?.id&&typeof g.group_name==="string"&&!groups.some(x=>x.id===g.id))groups.push(g);
+      }
+      const pageSize=50;
+      async function fetchAll(scope:"casual"|"group"):Promise<RoundListRow[]> {
+        const rows:RoundListRow[]=[];
+        for(let offset=0;;offset+=pageSize){
+          if(!stillCurrent()) return [];
+          const response=scope==="casual"
+            ? await supabase.from("casual_rounds").select(roundFields).eq("user_id",uid).is("closed_at",null).lte("play_date",today)
+              .order("play_date",{ascending:false}).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+pageSize-1)
+            : await supabase.from("golf_rounds").select(`${roundFields},group_id,golf_round_players!inner(user_id)`)
+              .eq("golf_round_players.user_id",uid).is("closed_at",null).lte("play_date",today)
+              .order("play_date",{ascending:false}).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+pageSize-1);
+          if(!stillCurrent())return [];
+          if(response.error)throw response.error;
+          const batch=(response.data??[]) as RoundListRow[];
+          rows.push(...batch);
+          if(batch.length<pageSize) return rows;
+        }
+      }
+      const [personal,group]=await Promise.all([fetchAll("casual"),fetchAll("group")]);
+      if(!stillCurrent())return;
+      const rounds=collectRoundShortcuts(personal,group,groups,today);
+      setPopupRounds(rounds);
+      setPopupStatus("ready");
+      // Refresh the homepage summary if the user closes the picker.
+      setState(previous=>previous.accountId===uid?{...previous,rounds,roundError:false}:previous);
+    } catch {
+      if(stillCurrent())setPopupStatus("error");
+    }
+  }
+  function closeSheet() {
+    roundFetch.current++;
+    setSheet(null);
   }
 
   const latest=state.rounds[0];
@@ -107,20 +171,19 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
         <span className="shrink-0 rounded-xl bg-green-50 p-2 text-xl" aria-hidden="true">⛳</span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">รอบที่ยังเล่นอยู่</p>
-          <p className="truncate text-xs text-gray-600">{latest.groupName?latest.groupName+" · ":"ส่วนตัว · "}{latest.round_name}</p>
+          <p className="truncate text-xs text-gray-600">ล่าสุด: {latest.groupName?latest.groupName+" · ":"ส่วนตัว · "}{latest.round_name}</p>
           <p className="truncate text-xs text-gray-500">{latest.course_name}</p>
         </div>
-        <button data-golf-button="primary" type="button" onClick={()=>onNavigate(latest.path)}
+        <button data-golf-button="primary" type="button" onClick={()=>void openRounds()}
           className="shrink-0 rounded-xl bg-[#2f7048] px-3 py-2 text-sm font-bold text-white">เล่นต่อ</button>
       </div>
-      {state.rounds.length>1 && <button data-golf-button="text" type="button" onClick={()=>setSheet("rounds")} className="mt-1 w-full rounded-lg py-2 text-xs font-bold text-green-800">ดูรอบที่ยังไม่จบอื่น ๆ</button>}
     </div>}
     {state.status==="ready"&&state.roundError&&<p className="mt-2 text-xs text-gray-500">โหลดรอบบางส่วนไม่สำเร็จ <button data-golf-button="text" type="button" onClick={()=>setRetry(r=>r+1)} className="underline">ลองใหม่</button></p>}
-    <dialog ref={dialog} aria-labelledby="quick-round-sheet-title" onClose={()=>setSheet(null)}
+    <dialog ref={dialog} aria-labelledby="quick-round-sheet-title" onClose={closeSheet}
       onClick={e=>{if(e.target===e.currentTarget){const rect=e.currentTarget.getBoundingClientRect();if(e.clientY<rect.top||e.clientX<rect.left||e.clientX>rect.right||e.clientY>rect.bottom)dialog.current?.close();}}}
       className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 text-[#24452f] shadow-xl backdrop:bg-[#173928]/60">
       <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-gray-300" aria-hidden="true"/>
-      <div className="flex items-center justify-between gap-2"><h2 id="quick-round-sheet-title" className="text-lg font-bold">{sheet==="rounds"?"เลือกรอบที่จะเล่นต่อ":"เลือกก๊วนที่จะออกรอบ"}</h2>
+      <div className="flex items-center justify-between gap-2"><h2 id="quick-round-sheet-title" className="text-lg font-bold">{sheet==="rounds"?"รอบที่ยังไม่จบ":"เลือกก๊วนที่จะออกรอบ"}</h2>
         <button data-golf-button="icon" aria-label="ปิด" type="button" onClick={()=>dialog.current?.close()} className="rounded-lg px-3 py-1 text-lg text-gray-600">×</button></div>
       {sheet==="groups"&&<>
         <p className="mt-1 text-sm text-gray-500">เลือกจากก๊วนที่คุณเป็นสมาชิก</p>
@@ -139,13 +202,25 @@ export default function HomeRoundQuickStart({onNavigate}:{onNavigate:(path:strin
           <p className="mt-2 text-center text-xs text-gray-500">ไปยังแบบฟอร์มเลือกสนาม ผู้เล่น และ Guest โดยตรง</p>
         </>}
       </>}
-      {sheet==="rounds"&&<div className="mt-3 max-h-[55dvh] space-y-2 overflow-y-auto">
-        {state.rounds.map(r=><button data-golf-button="secondary" type="button" key={r.path} onClick={()=>{dialog.current?.close();onNavigate(r.path);}}
-          className="flex w-full items-center justify-between gap-2 rounded-xl border border-green-100 p-3 text-left">
-          <span className="min-w-0"><span className="block break-words text-sm font-bold">{r.round_name}</span><span className="block break-words text-xs text-gray-500">{r.groupName||"ส่วนตัว"} · {r.course_name}</span></span>
-          <span className="shrink-0 text-xs font-bold text-green-800">เล่นต่อ</span>
-        </button>)}
-      </div>}
+      {sheet==="rounds"&&<>
+        <p className="mt-1 text-sm text-gray-500">{popupStatus==="ready"?`มี ${popupRounds.length} รอบ · เลือกรอบที่ต้องการเล่นต่อ`:"เลือกรอบที่ต้องการเล่นต่อ"}</p>
+        {popupStatus==="loading"&&<p role="status" className="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-800">กำลังตรวจรอบค้างล่าสุด…</p>}
+        {popupStatus==="error"&&<p role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">โหลดรอบทั้งหมดไม่สำเร็จ แสดงรายการล่าสุดที่มี <button data-golf-button="text" type="button" onClick={()=>void openRounds()} className="font-bold underline">ลองใหม่</button></p>}
+        {popupStatus==="ready"&&popupRounds.length===0&&<p className="mt-3 rounded-xl bg-green-50 p-4 text-sm text-green-800">ไม่มีรอบที่ยังไม่จบแล้ว</p>}
+        <div className="mt-3 max-h-[55dvh] space-y-2 overflow-y-auto">
+          {popupRounds.map(r=><div key={r.path} className="rounded-xl border border-green-200 bg-white p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full bg-green-50 px-2 py-1 text-xs font-bold text-green-800">{r.scope==="group"?"👥 เป็นก๊วน":"🏌️ ส่วนตัว"}</span>
+              <span className="shrink-0 text-xs text-gray-500">{new Date(r.play_date+"T00:00:00").toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"numeric"})}</span>
+            </div>
+            <p className="mt-2 break-words text-sm font-bold text-green-900">{r.round_name}</p>
+            <p className="mt-1 break-words text-xs text-gray-600">{r.groupName&&r.groupName+" · "}{r.course_name}</p>
+            <button data-golf-button="primary" type="button" disabled={popupStatus==="loading"}
+              onClick={()=>{dialog.current?.close();onNavigate(r.path);}}
+              aria-label={`เล่นต่อ ${r.round_name}`} className="mt-2 w-full rounded-xl bg-[#2f7048] px-3 py-2 text-sm font-bold text-white disabled:opacity-50">เล่นต่อ</button>
+          </div>)}
+        </div>
+      </>}
     </dialog>
   </section>;
 }
