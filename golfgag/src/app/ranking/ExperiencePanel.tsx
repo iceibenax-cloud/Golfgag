@@ -3,8 +3,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { experienceLevel, formatExp, stages, thresholds } from "@/lib/golfExperience";
 import GolfMonster from "@/components/GolfMonster";
+import { HandicapBadge } from "./HandicapBadge";
 
-type Member = {position:number; player_name:string; exp:number; is_me:boolean};
+type Member = {position:number; player_name:string; exp:number; is_me:boolean; handicap?:number|null};
 type Experience = {me:{exp:number;completed_rounds:number};members:Member[]};
 type Result = {state:"loading"|"error"}|{state:"ready";data:Experience};
 const awards = [
@@ -53,7 +54,7 @@ export default function ExperiencePanel({groupId, showMembers, showDetails, chil
       {result.data.members.some(m=>m.is_me) && <p className="rounded-xl bg-[#eef5ea] px-3 py-2 text-sm font-semibold">อันดับ EXP ของฉัน: {result.data.members.find(m=>m.is_me)?.position} / {result.data.members.length}</p>}
       <div className="rounded-2xl border border-[#dce9d9] p-3">
         <h3 className="mb-1 font-bold">อันดับ EXP ตลอดเวลา</h3>
-        <p className="mb-2 text-xs text-[#55745d]">เฉพาะสมาชิกก๊วนที่เลือก • EXP รวมรอบเดี่ยวและรอบก๊วน</p>
+        <p className="mb-2 text-xs text-[#55745d]">เฉพาะสมาชิกก๊วนที่เลือก • EXP รวมรอบเดี่ยวและรอบก๊วน • Handicap ปัจจุบัน (ประมาณการ)</p>
         {result.data.members.length===0?<p className="text-sm">ยังไม่มีสมาชิก</p>:<ol className="divide-y divide-[#e8efe6]">
           {result.data.members.slice(page*10,page*10+10).map((member,i)=>{
             const lv=experienceLevel(Number(member.exp));
@@ -63,6 +64,7 @@ export default function ExperiencePanel({groupId, showMembers, showDetails, chil
               <div className="min-w-0 flex-1">
                 <p className="break-words text-sm font-bold">{member.player_name}{member.is_me?" (คุณ)":""}</p>
                 <p className="text-xs text-[#55745d]">Lv.{lv.level} · {lv.stage} {lv.color}</p>
+                <HandicapBadge value={member.handicap} />
               </div>
               <span className="shrink-0 text-right text-sm font-bold tabular-nums">{formatExp(Number(member.exp))}<span className="block text-[10px] font-normal">EXP</span></span>
             </li>;
