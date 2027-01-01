@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import ExperiencePanel, { RankingHeader } from "./ExperiencePanel";
+import { HandicapBadge } from "./HandicapBadge";
 
 type Group = { id: string; group_name: string };
 type Membership = { golf_groups: Group | Group[] | null };
@@ -14,6 +15,7 @@ type Entry = {
   average_gross: number;
   best_gross: number;
   is_me: boolean;
+  handicap: number | null;
 };
 type Load<T> = { state: "loading" | "login" | "error" } | { state: "ready"; data: T };
 
@@ -32,7 +34,7 @@ function Standings({ groupId, holes, period }: { groupId: string; holes: 9 | 18;
     let active = true;
     async function fetchStandings() {
       try {
-        const { data, error } = await supabase.rpc("get_golf_group_ranking", { p_group_id: groupId, p_holes: holes, p_period: period });
+        const { data, error } = await supabase.rpc("get_golf_group_ranking_with_handicap", { p_group_id: groupId, p_holes: holes, p_period: period });
         if (!active) return;
         setResult(error ? { state: "error" } : { state: "ready", data: (data ?? []) as Entry[] });
       } catch {
@@ -77,6 +79,7 @@ function Standings({ groupId, holes, period }: { groupId: string; holes: 9 | 18;
                 <td className="py-3 tabular-nums">{entry.position}</td>
                 <th scope="row" className="break-words py-3 pr-1 font-semibold">
                   {entry.player_name}{entry.is_me && <span className="ml-1 text-xs font-normal">(คุณ)</span>}
+                  <HandicapBadge value={entry.handicap} />
                 </th>
                 <td className="text-right font-bold tabular-nums">{Number(entry.average_gross).toFixed(1)}</td>
                 <td className="text-right tabular-nums">{entry.best_gross}</td>
@@ -167,7 +170,7 @@ export default function RankingClient() {
             </div>
           </div>
           <Standings key={`${selected}:${holes}:${period}`} groupId={selected} holes={holes} period={period} />
-          <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ ช่วงเวลานับจากวันออกรอบตามเวลาไทย คะแนนเฉลี่ยเท่ากันได้อันดับร่วม</p>
+          <p className="text-xs leading-relaxed text-[#55745d]">นับเฉพาะสกอร์ของสมาชิกที่บันทึกครบทุกหลุมในรอบก๊วน ไม่รวมรอบเดี่ยวหรือทัวร์นาเมนต์ ช่วงเวลานับจากวันออกรอบตามเวลาไทย คะแนนเฉลี่ยเท่ากันได้อันดับร่วม · Handicap ปัจจุบัน (ประมาณการ) รวมรอบส่วนตัวและรอบก๊วน ไม่เปลี่ยนตามตัวกรอง</p>
         </>}
     </ExperiencePanel>
   );
