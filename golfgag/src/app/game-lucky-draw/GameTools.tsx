@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { TeamBuilder } from "./TeamBuilder";
 import { PrizeWheel, type WheelKind, type WheelResult } from "./PrizeWheel";
 import { WHEEL_SPIN_MS, wheelStopAngle } from "./wheel";
-import { drawOne, grandPrizePool, MAX_INPUT_LENGTH, MAX_PLAYERS, MAX_TEAMS, parseNames, splitTeams, type GrandPrizeEligibility } from "./draw";
+import { drawOne, grandPrizePool, MAX_INPUT_LENGTH, MAX_PLAYERS, parseNames, type GrandPrizeEligibility } from "./draw";
 
 const field = "w-full rounded-xl border border-[#9bad9e] bg-white px-3 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048] disabled:bg-[#f5f7ef]";
 const primary = "min-h-11 rounded-xl bg-[#2f7048] px-4 py-2 font-semibold text-white hover:bg-[#244b35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7048] disabled:opacity-60";
@@ -33,59 +34,6 @@ function NameList({ id, value, setValue, locked = false }: {
         disabled={locked}
       />
     </div>
-  );
-}
-
-function Teams() {
-  const [names, setNames] = useState("");
-  const [count, setCount] = useState("2");
-  const [teams, setTeams] = useState<string[][]>([]);
-  const [error, setError] = useState("");
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    try {
-      setTeams(splitTeams(parseNames(names), Number(count)));
-      setError("");
-    } catch (error) {
-      setTeams([]);
-      setError(error instanceof Error ? error.message : "สุ่มไม่สำเร็จ");
-    }
-  }
-
-  function clearResult() {
-    setTeams([]);
-    setError("");
-  }
-
-  return (
-    <section id="game-teams" aria-labelledby="teams-title" className="space-y-4">
-      <h2 id="teams-title" className="text-xl font-bold">สุ่มแบ่งทีม</h2>
-      <p className="text-sm text-[#55745d]">แบ่งทีมให้มีจำนวนคนใกล้เคียงกัน โดยไม่ใช้แต้มต่อ</p>
-      <form onSubmit={onSubmit} className="space-y-4">
-        <NameList id="team-names" value={names} setValue={(value) => { setNames(value); clearResult(); }} />
-        <div>
-          <label htmlFor="team-count" className="mb-1 block font-semibold">จำนวนทีม</label>
-          <select id="team-count" className={field} value={count} onChange={(event) => { setCount(event.target.value); clearResult(); }}>
-            {Array.from({ length: MAX_TEAMS - 1 }, (_, index) => <option key={index + 2}>{index + 2}</option>)}
-          </select>
-        </div>
-        {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-        <button data-golf-button="primary" type="submit" className={`${primary} w-full`}>{teams.length ? "สุ่มทีมใหม่" : "สุ่มแบ่งทีม"}</button>
-      </form>
-      {teams.length > 0 && (
-        <div aria-live="polite" className="grid gap-3 sm:grid-cols-2">
-          {teams.map((team, index) => (
-            <article key={index} className="min-w-0 rounded-2xl bg-[#e5efdf] p-4">
-              <h3 className="font-bold">ทีม {index + 1} · {team.length} คน</h3>
-              <ul className="mt-2 list-inside list-disc break-words">
-                {team.map((name) => <li key={name}>{name}</li>)}
-              </ul>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -300,7 +248,7 @@ export function GameTools() {
   return (
     <div className="space-y-4">
       <div role="group" aria-label="เลือกกิจกรรม" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#e5efdf] p-2">
-        {([["teams", "👥 สุ่มแบ่งทีม"], ["draw", "🎁 จับรางวัล"]] as const).map(([id, label]) => (
+        {([["teams", "👥 แบ่งทีม"], ["draw", "🎁 จับรางวัล"]] as const).map(([id, label]) => (
           <button data-golf-button="choice"
             key={id}
             type="button"
@@ -314,7 +262,7 @@ export function GameTools() {
         ))}
       </div>
       <div className="rounded-3xl bg-white p-4 shadow-sm sm:p-6">
-        <div hidden={mode !== "teams"}><Teams /></div>
+        <div hidden={mode !== "teams"}><TeamBuilder /></div>
         <div hidden={mode !== "draw"}><LuckyDraw /></div>
       </div>
     </div>
