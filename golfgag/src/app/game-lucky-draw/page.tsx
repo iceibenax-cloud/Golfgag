@@ -17,11 +17,11 @@ export default function GameLuckyDrawPage() {
         <header className="rounded-3xl bg-[#244b35] p-6 text-white shadow-sm">
           <p className="text-sm font-semibold text-green-200">กิจกรรมกอล์ฟ</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">🎁 Game &amp; Lucky Draw</h1>
-          <p className="mt-2 text-sm text-green-100">สุ่มแบ่งทีมก่อนเล่น หรือจับรางวัลจากรายชื่อที่คุณใส่</p>
+          <p className="mt-2 text-sm text-green-100">สุ่มหรือแบ่งทีมสมดุลตาม Handicap ก่อนเล่น หรือจับรางวัล</p>
         </header>
         <GameTools />
         <p className="px-2 text-sm text-[#55745d]">
-          รายชื่อและผลอยู่ในหน้านี้เท่านั้น รีเฟรชหรือปิดหน้าแล้วจะหาย ไม่เชื่อมกับข้อมูลทัวร์นาเมนต์
+          ผลแบ่งทีมและจับรางวัลอยู่ในหน้านี้เท่านั้น ใช้ปุ่มบันทึกผลหรือแชร์ LINE เพื่อเก็บผลแบ่งทีมก่อนปิดหน้า ไม่แก้คะแนนหรือข้อมูลสมาชิก
         </p>
       </div>
     </main>
